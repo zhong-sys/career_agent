@@ -1,4 +1,4 @@
-# 职途 · Career Agent
+# 职途 · Career Agent：开发与运行说明
 
 基于 [FastGPT](https://github.com/labring/FastGPT) 二次开发的个人求职助手。输入城市和岗位方向，检索公开岗位；保存岗位和简历后，通过 RAG 与工作流给出有原文依据的匹配分析、条件缺口和投递建议。
 
@@ -151,4 +151,4 @@ pnpm --dir projects/app exec tsx --env-file=.env.local scripts/evaluate-job-rag.
 
 ## 来源与许可证
 
-基线：FastGPT `deaadfa`。原始项目说明继续保留在根 README 下方，原 [LICENSE](./LICENSE) 及版权说明保持不变。本项目沿用仓库的 FastGPT Open Source License（含 Apache 2.0 附加条件），不将整个仓库标记为从零开发或另行改成其他许可证。
+基线：FastGPT `deaadfa`。原 [LICENSE](./LICENSE) 及版权说明保持不变，本项目沿用仓库的 FastGPT Open Source License（含 Apache 2.0 附加条件）。项目介绍见[仓库首页](./README.md)。

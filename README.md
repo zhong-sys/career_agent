@@ -1,180 +1,130 @@
 # 职途 · Career Agent
 
-基于 FastGPT 二次开发的求职助手：多源岗位搜索、带引用的 RAG 问答、私有简历知识库与岗位匹配建议。
+**从找到岗位，到判断适不适合你。**
 
-**项目说明与本地启动：[README.career.md](./README.career.md)**。网页入口 `/career`，工作台 `/career/workspace`；后端、账户认证和工作流执行复用 FastGPT。
+职途是一个面向实习、校招与全职求职场景的 Agent 应用。输入城市与岗位方向，助手检索公开招聘信息；结合归档岗位和个人简历，通过 RAG 与工作流分析匹配程度、定位条件缺口，并给出带原文依据的投递建议。
 
-保留 FastGPT 源码结构、原始介绍和许可证，以下为上游项目说明。本项目基于 `deaadfa` 开发，新增实现与原平台能力的边界见项目说明。
+项目将 **多源岗位搜索 → 知识库归档 → 证据问答 → 简历匹配** 串联在同一个网页中，支持接入本地大语言模型和 Embedding 模型。
 
----
+## 可以用它做什么
 
-<div align="center">
+| 功能 | 使用方式 |
+| --- | --- |
+| 找岗位 | 输入城市、岗位关键词和求职类型，查看岗位详情、来源链接及查询状态 |
+| 筛选与对比 | 按条件筛选结果，收藏候选岗位，对比要求并记录投递进度 |
+| 建立岗位知识库 | 选择需要保留的岗位，归档原始描述，供后续检索与分析 |
+| 询问岗位细节 | 围绕岗位要求提问，查看回答引用的原文证据 |
+| 管理个人简历 | 上传 PDF / DOCX 或粘贴正文，核对后保存到私有知识库，保留不同版本 |
+| 判断岗位适配程度 | 选择简历版本和岗位，查看匹配分、符合情况、待核实条件与改进建议 |
 
-<a href="https://fastgpt.io/?source=github&utm_source=github&utm_medium=referral&utm_campaign=github_home&utm_content=logo"><img src="/.github/imgs/logo.svg" width="120" height="120" alt="fastgpt logo"></a>
+例如，输入「苏州 / Agent 开发 / 全职」，先查看可核实的岗位，再将候选岗位归档，与自己的简历进行匹配。助手会区分「已有经历可以支持的要求」「部分符合的要求」与「当前资料尚无证据的要求」，便于决定先投递还是先补充材料。
 
-# FastGPT
+## 使用流程
 
-<p align="center">
-  <a href="./README_en.md">English</a> |
-  <a href="./README.md">简体中文</a> |
-  <a href="./README_id.md">Bahasa Indonesia</a> |
-  <a href="./README_th.md">ไทย</a> |
-  <a href="./README_vi.md">Tiếng Việt</a> |
-  <a href="./README_ja.md">日本語</a>
-</p>
-
-FastGPT 是一个 AI Agent 构建平台，提供开箱即用的数据处理、模型调用等能力，同时可以通过 Flow 可视化进行工作流编排，从而实现复杂的应用场景。
-
-</div>
-
-<p align="center">
-  <a href="https://fastgpt.io/?source=github&utm_source=github&utm_medium=referral&utm_campaign=github_home&utm_content=cloud_badge">
-    <img height="21" src="https://img.shields.io/badge/在线使用-d4eaf7?style=flat-square&logo=spoj&logoColor=7d09f1" alt="cloud">
-  </a>
-  <a href="https://doc.fastgpt.cn/guide/getting-started">
-    <img height="21" src="https://img.shields.io/badge/相关文档-7d09f1?style=flat-square" alt="document">
-  </a>
-  <a href="https://doc.fastgpt.cn/self-host/dev">
-    <img height="21" src="https://img.shields.io/badge/本地开发-%23d4eaf7?style=flat-square&logo=xcode&logoColor=7d09f1" alt="development">
-  </a>
-  <a href="/#-%E7%9B%B8%E5%85%B3%E9%A1%B9%E7%9B%AE">
-    <img height="21" src="https://img.shields.io/badge/相关项目-7d09f1?style=flat-square" alt="project">
-  </a>
-</p>
-
-https://github.com/labring/FastGPT/assets/15308462/7d3a38df-eb0e-4388-9250-2409bd33f6d4
-
-## 快速开始
-
-可以通过 Docker 快速启动 FastGPT，在终端输入以下命令，根据引导完成输入即可拉取配置。
-
-```bash
-# 输入命令拉取配置文件
-bash <(curl -fsSL https://doc.fastgpt.io/deploy/install.sh)
-# 启动
-docker compose up -d
+```mermaid
+flowchart TD
+    A[输入城市与岗位方向] --> B[关键词规划与多源岗位检索]
+    B --> C[核验详情、筛选与对比]
+    C --> D[归档候选岗位]
+    E[上传或粘贴简历] --> F[核对正文并保存私有版本]
+    D --> G[选择岗位与简历]
+    F --> G
+    G --> H[证据检索与结构化匹配]
+    H --> I[引用校验]
+    I --> J[匹配结论、条件缺口与投递建议]
 ```
 
-完全启动后，可通过 `http://localhost:3000` 访问 FastGPT，默认账号为 `root`，密码为 `1234`。
+## 核心设计
 
-如果你遇到问题，可以[查看完整 Docker 部署教程](https://doc.fastgpt.cn/self-host/deploy/docker)
+### 多源采集：岗位事实来自招聘来源
 
-## 🛸 使用方式
+已实现实习僧、国家大学生就业服务平台、腾讯招聘的 HTML / JSON 适配器。查询时进行关键词拓展、并发发现与详情核验，结合超时取消、重复过滤及过期 / 下线 / 验证页面识别，保留来源链接。
 
-- **云服务版本**  
-  如果你不需要私有化部署，可以直接使用我们提供的云服务版本，地址为：[fastgpt.io](https://fastgpt.io/?source=github&utm_source=github&utm_medium=referral&utm_campaign=github_home&utm_content=cloud_service_link)
+模型参与检索词规划与结果整理；岗位名称、公司、地点、薪资等事实字段取自采集数据，未公布的信息保持缺失。
 
-- **社区自托管版本**  
-  可以使用[Docker](https://doc.fastgpt.cn/self-host/deploy/docker)快速部署，也可以使用[Sealos Cloud](https://doc.fastgpt.cn/self-host/deploy/sealos) 来一键部署FastGPT。
+### RAG：先检索，再基于证据回答
 
-- **商业版**  
-  如果你需要更完整的功能，或深度的服务支持，可以选择我们的[商业版](https://doc.fastgpt.cn/guide/version/commercial)。我们除了提供完整的软件外，还提供相应的场景落地辅导，具体可提交[商业咨询](https://fastgpt.cn/zh/contact?source=github&utm_source=github&utm_medium=referral&utm_campaign=github_home&utm_content=commercial_consultation)
+岗位问答使用中文分词 BM25 与 Embedding 向量召回，通过 RRF 融合候选结果，再由模型重排。生成回答后，代码校验引用是否逐字出现在来源中；校验失败时返回原文摘录。
 
-## 💡 核心功能
+临时查询结果通过 Redis 快照保存并设置 TTL；需要长期保留的岗位由用户归档到知识库。知识库复用文档分块、全文 / 向量索引与权限体系，岗位元数据通过独立仓储管理。
 
-|                                    |                                    |
-| ---------------------------------- | ---------------------------------- |
-| ![Demo](./.github/imgs/intro1.png) | ![Demo](./.github/imgs/intro2.jpg) |
-| ![Demo](./.github/imgs/intro3.png) | ![Demo](./.github/imgs/intro4.png) |
+### 受控 Agent：规划、工具选择与结构化输出
 
-`1` 应用编排能力
-   - [x] Agent Skill 编排
-   - [x] 对话工作流、插件工作流，包含基础的 RPA 节点
-   - [x] 用户交互
-   - [x] 双向 MCP
-   - [ ] 辅助生成工作流
+Agent 根据问题选择混合搜索、岗位对比或澄清工具。模型输出使用 JSON Schema 约束，API 参数与业务结果通过 Zod 校验，工具范围由代码固定。
 
-`2` 应用调试能力
-   - [x] 知识库单点搜索测试
-   - [x] 对话时反馈引用并可修改与删除
-   - [x] 完整调用链路日志
-   - [x] 应用评测
-   - [ ] 高级编排 DeBug 调试模式
-   - [ ] 应用节点日志
+模型负责理解需求、组织检索和分析证据；代码负责事实字段、权限检查、引用校验与结果评分。Redis Lease 控制模型并发，HMAC 签名将工作流阶段状态与执行身份绑定。
 
-`3` 知识库能力
-   - [x] 多库复用，混用
-   - [x] chunk 记录修改和删除
-   - [x] 支持手动输入，直接分段，QA 拆分导入
-   - [x] 支持 TXT，MD，HTML，PDF，Docx，PPTX，CSV，XLSX (有需要更多 File Loader 可 PR )，支持 URL 读取、CSV 批量导入
-   - [x] 混合检索 & 重排
-   - [x] API 知识库
+### Workflow：把匹配过程拆成可查看的阶段
 
-`4` 插件能力
-   - [x] 系统工具热更新
-   - [ ] RAG 模块热更新
-   - [ ] Agent-loop 热更新
-   - [ ] AI 实时生成插件
+简历匹配通过五节点工作流执行：
 
-`5` 运营能力
-   - [x] 免登录分享窗口
-   - [x] iframe 一键嵌入
-   - [x] 统一查阅对话记录，并对数据进行标注
-   - [x] 应用运营日志
+```text
+开始 → 双库证据检索 → 结构化匹配分析 → 双侧引用校验 → 结束
+```
 
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-7d09f1.svg" alt="#" align="right">
-</a>
+匹配结果展示节点状态和耗时，并同时引用岗位要求与简历经历。评分以本次检索并识别的要求为分母，由代码计算；学历、届别、经验等条件没有证据时，优先提示核实。
 
-## 💪 我们的项目 & 链接
+匹配分表示当前材料对本次岗位要求的证据支持程度，不代表录用概率。未找到证据也不等于求职者不具备该能力。
 
-- [快速开始本地开发](https://doc.fastgpt.cn/self-host/dev)
-- [OpenAPI 文档](https://cloud.fastgpt.io/apidoc/systemopenapi)
-- [FastGPT-plugin](https://github.com/labring/fastgpt-plugin)
-- [AI Proxy: 模型聚合负载均衡服务](https://github.com/labring/aiproxy)
-- [Sealos：快速部署集群应用](https://github.com/labring/sealos)
+## 技术栈
 
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-7d09f1.svg" alt="#" align="right">
-</a>
+| 技术 | 用途 |
+| --- | --- |
+| TypeScript、Next.js、React、Chakra UI | 独立网页入口、求职交互与服务端 API |
+| 本地 LLM、OpenAI 兼容接口 | 检索规划、工具选择、重排与结构化分析 |
+| BM25、Embedding、RRF | 岗位混合检索与证据召回 |
+| Workflow | 问答与匹配的节点编排、执行和调试 |
+| Zod、JSON Schema | 请求合约与模型输出校验 |
+| Redis、Lease、HMAC | 临时快照、模型并发限制与阶段状态校验 |
+| MongoDB、PostgreSQL / pgvector | 业务数据、知识库与向量索引 |
+| Docker Compose | 本地数据库、缓存、对象存储和插件依赖 |
+| Vitest、Playwright | 业务回归与浏览器交互验证 |
 
-## 🌿 第三方生态
+## 本地运行
 
-- [AI Proxy：大模型聚合服务](https://sealos.run/aiproxy/?k=fastgpt-github/)
-- [词元跳动 (TokenDance) —— 统一 AI API 网关](https://tokendance.space/)
-- [SiliconCloud (硅基流动) —— 开源模型在线体验平台](https://cloud.siliconflow.cn/i/TR9Ym0c4)
+环境版本以根 `package.json` 为准：Node.js `^22.23.4 || ^24.22.1 || ^26.12.1`，pnpm `10.33.4`。
 
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-7d09f1.svg" alt="#" align="right">
-</a>
+```powershell
+git clone https://github.com/zhong-sys/career_agent.git
+cd career_agent
+pnpm install --frozen-lockfile
+```
 
-## 🏘️ 社区交流群
+按照[开发与运行说明](./README.career.md#本地开发)配置 Docker 依赖、`projects/app/.env.local` 及本地聊天 / Embedding 模型。配置完成后启动：
 
-扫码加入飞书话题群：
+```powershell
+pnpm --dir projects/app dev --hostname 127.0.0.1 --port 3000
+```
 
-![](https://oss.laf.run/otnvvf-imgs/fastgpt-feishu1.png)
+- 产品首页：<http://127.0.0.1:3000/career>
+- 求职工作台：<http://127.0.0.1:3000/career/workspace>
 
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-7d09f1.svg" alt="#" align="right">
-</a>
+工作台沿用已有账户认证。当前网页入口与后端运行在同一个 Next.js 应用中，详细配置、停止与重启命令见[开发文档](./README.career.md)。
 
-## 🤝 贡献者
+## 代码入口
 
-我们非常欢迎各种形式的贡献。如果你对贡献代码感兴趣，可以查看我们的 GitHub [Issues](https://github.com/labring/FastGPT/issues?q=is%3Aissue+is%3Aopen+sort%3Aupdated-desc)，大展身手，向我们展示你的奇思妙想。
+| 位置 | 内容 |
+| --- | --- |
+| [网页入口](./projects/app/src/pages/career/) | 产品首页与工作台路由 |
+| [求职组件](./projects/app/src/pageComponents/jobSearch/) | 搜索、收藏、问答、知识库与简历匹配页面 |
+| [API](./projects/app/src/pages/api/core/jobSearch/) | 鉴权、请求校验与业务入口 |
+| [核心业务](./packages/service/core/jobSearch/) | 数据源适配、RAG、匹配与引用校验 |
+| [共享合约](./packages/global/core/jobSearch/) | Schema、类型与工作流定义 |
+| [岗位仓储](./packages/dal/db/repos/jobLibrary/) | 岗位知识库元数据访问 |
 
-<a href="https://github.com/labring/FastGPT/graphs/contributors" target="_blank">
-  <img src="https://contrib.rocks/image?repo=labring/FastGPT" alt="Contributors" />
-</a>
+## 测试与评测
 
-## 🌟 Star History
+项目包含数据源解析、查询条件、RAG 检索、引用校验、权限隔离、简历评分和工作流执行的回归测试，并提供[固定语料检索评测脚本](./projects/app/scripts/evaluate-job-rag.ts)，用于对比 BM25、向量召回与融合召回。
 
-<a href="https://github.com/labring/FastGPT/stargazers" target="_blank" style="display: block" align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://star-history.dera.page/svg?repos=labring/FastGPT&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://star-history.dera.page/svg?repos=labring/FastGPT&type=Date" />
-    <img alt="Star History Chart" src="https://star-history.dera.page/svg?repos=labring/FastGPT&type=Date" />
-  </picture>
-</a>
+具体测试命令与验收边界见[开发文档](./README.career.md#验证与评测)。合成语料上的检索指标不代表真实招聘网站的岗位覆盖率。
 
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-7d09f1.svg" alt="#" align="right">
-</a>
+## 当前范围
 
-## 使用协议
+- BOSS 直聘尚未接入；当前结果来自已实现的公开来源，不保证全平台或所有城市的完整覆盖。
+- 收藏与投递进度保存在本机浏览器；知识库归档保存到服务端，按账户权限访问。
+- 简历解析面向可提取文本的 PDF / DOCX；扫描件或复杂排版需要人工核对。
+- 支持用户触发的搜索、问答与匹配，不自动投递或代替用户联系招聘方。
 
-本仓库遵循 [FastGPT Open Source License](./LICENSE) 开源协议。
+## 来源与许可证
 
-1. 允许作为后台服务直接商用，但不允许提供 SaaS 服务。
-2. 未经商业授权，任何形式的商用服务均需保留相关版权信息。
-3. 完整请查看 [FastGPT Open Source License](./LICENSE)
-4. 联系方式：Dennis@sealos.io，[点击查看商业版定价策略](https://doc.fastgpt.cn/guide/version/commercial)
+本项目基于 FastGPT `deaadfa` 二次开发。原有版权及许可证保留，详见 [LICENSE](./LICENSE)。

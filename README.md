@@ -1,0 +1,2 @@
+# career_agent
+基于FastGpt开发的个人求职agent项目

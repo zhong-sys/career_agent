@@ -1,0 +1,638 @@
+import { getModelQuoteTokenLimit } from '@/web/core/ai/model/selection';
+import {
+  Box,
+  Button,
+  Flex,
+  Grid,
+  HStack,
+  Switch,
+  useDisclosure,
+  type BoxProps
+} from '@chakra-ui/react';
+import { ModelTypeEnum } from '@fastgpt/global/core/ai/constants';
+import type { AppFormEditFormType } from '@fastgpt/global/core/app/formEdit/type';
+import { useTranslation } from 'next-i18next';
+import React, { useCallback, useMemo } from 'react';
+import SettingLLMModel from '@/components/core/ai/SettingLLMModel';
+import DatasetCard from '@/components/core/app/DatasetCard';
+import { AgentSkillCardList } from '@/components/core/app/SkillCard';
+import { useWelcomeTextFoldState } from '@/components/core/app/useAppEditorUIState';
+import SearchParamsTip from '@/components/core/dataset/SearchParamsTip';
+import { RechargeModal } from '@/components/support/wallet/NotSufficientModal';
+import { AppContext } from '@/pageComponents/app/detail/context';
+import { useSystemStore } from '@/web/common/system/useSystemStore';
+import { useModelDetail } from '@/web/core/ai/model/useModelDetail';
+import { TTSTypeEnum } from '@/web/core/app/constants';
+import { useAgentSandboxCapability } from '../../hooks/useAgentSandboxCapability';
+import { SmallAddIcon } from '@chakra-ui/icons';
+import { SANDBOX_ICON } from '@fastgpt/global/core/ai/sandbox/tools';
+import { hasEnabledFileSelect } from '@fastgpt/global/core/app/utils';
+import MyIcon from '@fastgpt/web/components/common/Icon';
+import FormLabel from '@fastgpt/web/components/common/MyBox/FormLabel';
+import QuestionTip from '@fastgpt/web/components/common/MyTooltip/QuestionTip';
+import MyTag from '@fastgpt/web/components/common/Tag/index';
+import PromptEditor from '@fastgpt/web/components/common/Textarea/PromptEditor';
+import dynamic from 'next/dynamic';
+import { useContextSelector } from 'use-context-selector';
+import SandboxConfigButton from '../../components/SandboxConfigButton';
+import { cardStyles } from '../../constants';
+import ToolSelect from '../FormComponent/ToolSelector/ToolSelect';
+import { useAppDatasetTagFilter } from '../FormComponent/useAppDatasetTagFilter';
+import { useInitializeQueryExtensionModel } from '../FormComponent/useInitializeQueryExtensionModel';
+import { useAgentSkillSelect } from './hooks/useAgentSkillSelect';
+import { useSkillManager } from './hooks/useSkillManager';
+import { removeSelectedTool, upsertSelectedTool } from './utils';
+
+const DatasetSelectModal = dynamic(() => import('@/components/core/app/DatasetSelectModal'));
+const DatasetParamsModal = dynamic(() => import('@/components/core/app/DatasetParamsModal'));
+const SkillSelectModal = dynamic(() => import('../FormComponent/ToolSelector/SkillSelectModal'));
+const WhisperConfig = dynamic(() => import('@/components/core/app/WhisperConfig'));
+const TTSSelect = dynamic(() => import('@/components/core/app/TTSSelect'));
+const QGConfig = dynamic(() => import('@/components/core/app/QGConfig'));
+const WelcomeTextConfig = dynamic(() => import('@/components/core/app/WelcomeTextConfig'));
+const WelcomeQuestionsConfig = dynamic(
+  () => import('@/components/core/app/WelcomeQuestionsConfig')
+);
+const FileSelectConfig = dynamic(() => import('@/components/core/app/FileSelect'));
+
+const BoxStyles: BoxProps = {
+  px: [4, 6],
+  py: '16px',
+  borderBottomWidth: '1px',
+  borderBottomColor: 'borderColor.low'
+};
+
+const EditForm = ({
+  appForm,
+  setAppForm
+}: {
+  appForm: AppFormEditFormType;
+  setAppForm: React.Dispatch<React.SetStateAction<AppFormEditFormType>>;
+}) => {
+  const { t } = useTranslation();
+  const { feConfigs } = useSystemStore();
+  const { showSandbox, enableSandbox, canUseSandbox } = useAgentSandboxCapability();
+  const appId = useContextSelector(AppContext, (v) => v.appId);
+
+  const selectDatasets = useMemo(() => appForm?.dataset?.datasets, [appForm]);
+  const { datasetIds, formatVariables, tagFilterReferenceList } = useAppDatasetTagFilter({
+    appForm,
+    setAppForm
+  });
+  const { isWelcomeTextFolded, toggleWelcomeTextFold } = useWelcomeTextFoldState(appId);
+
+  const {
+    selectedAgentSkills,
+    isAgentSkillSandboxUnavailable,
+    isOpenSkillSelect,
+    onCloseSkillSelect,
+    openSkillSelect,
+    onAddAgentSkill,
+    onRemoveAgentSkill,
+    onChangeAgentSandbox,
+    ConfirmModal,
+    isOpenRecharge,
+    onCloseRecharge
+  } = useAgentSkillSelect({
+    selectedAgentSkills: appForm.selectedAgentSkills ?? [],
+    useAgentSandbox: Boolean(appForm.aiSettings.useAgentSandbox),
+    showSandbox,
+    enableSandbox,
+    onUpdateSkills: (update, enableSandbox) =>
+      setAppForm((state) => ({
+        ...state,
+        selectedAgentSkills: update(state.selectedAgentSkills ?? []),
+        aiSettings: { ...state.aiSettings, ...(enableSandbox ? { useAgentSandbox: true } : {}) }
+      })),
+    onUpdateSandbox: (checked) =>
+      setAppForm((state) => ({
+        ...state,
+        aiSettings: { ...state.aiSettings, useAgentSandbox: checked }
+      }))
+  });
+
+  const skillManager = useSkillManager({
+    selectedTools: appForm.selectedTools,
+    selectedAgentSkills,
+    onUpdateOrAddTool: (tool) => {
+      setAppForm((state) => ({
+        ...state,
+        selectedTools: upsertSelectedTool(state.selectedTools || [], tool)
+      }));
+    },
+    onAddAgentSkill,
+    onEnableSandbox: () => onChangeAgentSandbox(true),
+    currentAppId: appId,
+    canUploadFile: hasEnabledFileSelect(appForm.chatConfig.fileSelectConfig),
+    hasSelectedDataset: (appForm.dataset.datasets?.length || 0) > 0,
+    useAgentSandbox: !!appForm.aiSettings.useAgentSandbox,
+    onClickDatasetSearch: () => {
+      if (appForm.dataset.datasets?.length > 0) {
+        onOpenDatasetParams();
+        return;
+      }
+
+      onOpenKbSelect();
+    }
+  });
+  const { skillOption, promptRefRegistry, onClickSkill } = skillManager;
+
+  const {
+    isOpen: isOpenDatasetSelect,
+    onOpen: onOpenKbSelect,
+    onClose: onCloseKbSelect
+  } = useDisclosure();
+  const {
+    isOpen: isOpenDatasetParams,
+    onOpen: onOpenDatasetParams,
+    onClose: onCloseDatasetParams
+  } = useDisclosure();
+
+  useInitializeQueryExtensionModel({ appId, appForm, setAppForm });
+  const { model: configuredModel } = useModelDetail({
+    ...appForm.aiSettings,
+    modelType: ModelTypeEnum.llm
+  });
+  const selectedModel = configuredModel;
+  const tokenLimit = useMemo(() => {
+    return getModelQuoteTokenLimit(configuredModel);
+  }, [configuredModel]);
+
+  const updateWelcomeText = useCallback(
+    (value: string) => {
+      setAppForm((state) => ({
+        ...state,
+        chatConfig: {
+          ...state.chatConfig,
+          welcomeText: value,
+          welcomeConfig: {
+            ...state.chatConfig.welcomeConfig,
+            welcomeText: value
+          }
+        }
+      }));
+    },
+    [setAppForm]
+  );
+
+  const updateWelcomeQuestions = useCallback(
+    (value: string[]) => {
+      setAppForm((state) => ({
+        ...state,
+        chatConfig: {
+          ...state.chatConfig,
+          welcomeConfig: {
+            ...state.chatConfig.welcomeConfig,
+            welcomeQuestions: value
+          }
+        }
+      }));
+    },
+    [setAppForm]
+  );
+
+  return (
+    <>
+      <Box mt={4} {...cardStyles} boxShadow={'3.5'}>
+        {/* ai */}
+        <Box {...BoxStyles}>
+          <Flex alignItems={'center'}>
+            <MyIcon name={'core/app/simpleMode/ai'} w={'20px'} />
+            <FormLabel ml={2} flex={1}>
+              {t('app:ai_settings')}
+            </FormLabel>
+          </Flex>
+          <Flex alignItems={'center'} mt={5}>
+            <FormLabel w={['60px', '100px']}>{t('common:core.ai.Model')}</FormLabel>
+            <Box flex={'1 1 0'} minW={0}>
+              <SettingLLMModel
+                appId={appId || undefined}
+                bg="myGray.50"
+                defaultData={{
+                  modelId:
+                    appForm.aiSettings.modelId !== undefined
+                      ? appForm.aiSettings.modelId
+                      : appForm.aiSettings.model || undefined,
+                  // temperature: appForm.aiSettings.temperature,
+                  // maxToken: appForm.aiSettings.maxToken,
+                  // maxHistories: appForm.aiSettings.maxHistories,
+                  aiChatReasoning: appForm.aiSettings.aiChatReasoning ?? true,
+                  aiChatReasoningEffort: appForm.aiSettings.aiChatReasoningEffort
+                  // aiChatTopP: appForm.aiSettings.aiChatTopP,
+                  // aiChatStopSign: appForm.aiSettings.aiChatStopSign,
+                  // aiChatResponseFormat: appForm.aiSettings.aiChatResponseFormat,
+                  // aiChatJsonSchema: appForm.aiSettings.aiChatJsonSchema
+                }}
+                showMaxToken={false}
+                showTemperature={false}
+                showTopP={false}
+                showStopSign={false}
+                showResponseFormat={false}
+                showMultimodalConfig={false}
+                onChange={({ modelId, maxHistories = 6, ...data }) => {
+                  setAppForm((state) => ({
+                    ...state,
+                    aiSettings: {
+                      ...state.aiSettings,
+                      ...data,
+                      modelId,
+                      model: undefined,
+                      maxHistories
+                    }
+                  }));
+                }}
+              />
+            </Box>
+          </Flex>
+
+          {/* Prompt */}
+          <Box mt={4}>
+            <HStack w={'100%'}>
+              <FormLabel>{t('common:core.ai.Prompt')}</FormLabel>
+            </HStack>
+            <Box mt={2}>
+              <PromptEditor
+                minH={160}
+                bg={'myGray.50'}
+                title={t('common:core.ai.Prompt')}
+                isRichText={true}
+                placeholder={t('workflow:agent.prompt_placeholder')}
+                variableLabels={formatVariables}
+                skillOption={skillOption}
+                promptRefRegistry={promptRefRegistry}
+                onClickSkill={onClickSkill}
+                value={appForm.aiSettings.systemPrompt}
+                onChange={(e) => {
+                  setAppForm((state) => ({
+                    ...state,
+                    aiSettings: {
+                      ...state.aiSettings,
+                      systemPrompt: e
+                    }
+                  }));
+                }}
+              />
+            </Box>
+          </Box>
+        </Box>
+
+        {/* Sandbox (虚拟机) */}
+        <Box {...BoxStyles}>
+          <Flex alignItems={'center'}>
+            <Flex alignItems={'center'} flex={1}>
+              <MyIcon name={SANDBOX_ICON} w={'20px'} />
+              <FormLabel ml={2}>{t('app:use_agent_sandbox')}</FormLabel>
+              <QuestionTip ml={1} label={t('app:use_computer_desc')} />
+            </Flex>
+
+            <SandboxConfigButton
+              showSandbox={!!showSandbox}
+              enableSandbox={enableSandbox}
+              isEnabled={appForm.aiSettings.useAgentSandbox ?? false}
+              entrypoint={appForm.aiSettings.sandboxEntrypoint}
+              onChangeSandbox={onChangeAgentSandbox}
+              onChangeEntrypoint={(value) => {
+                setAppForm((state) => ({
+                  ...state,
+                  aiSettings: {
+                    ...state.aiSettings,
+                    sandboxEntrypoint: value
+                  }
+                }));
+              }}
+            />
+          </Flex>
+        </Box>
+
+        {/* skill choice */}
+        {(canUseSandbox || selectedAgentSkills.length > 0) && (
+          <Box {...BoxStyles}>
+            <Flex alignItems={'center'}>
+              <Flex alignItems={'center'} flex={1}>
+                <MyIcon name={'common/skill'} w={'20px'} color={'#487FFF'} />
+                <FormLabel ml={2}>{t('skill:associated_skills')}</FormLabel>
+              </Flex>
+              {isAgentSkillSandboxUnavailable && (
+                <MyTag
+                  mr={2}
+                  colorSchema={'red'}
+                  type={'borderFill'}
+                  cursor={'pointer'}
+                  onClick={openSkillSelect}
+                >
+                  {t('skill:sandbox_unavailable_tag')}
+                </MyTag>
+              )}
+              {canUseSandbox && (
+                <Button
+                  variant={'transparentBase'}
+                  leftIcon={<SmallAddIcon />}
+                  iconSpacing={1}
+                  mr={'-5px'}
+                  size={'sm'}
+                  fontSize={'sm'}
+                  onClick={openSkillSelect}
+                >
+                  {t('common:Choose')}
+                </Button>
+              )}
+            </Flex>
+            <Grid
+              mt={selectedAgentSkills.length > 0 ? 2 : 0}
+              gridTemplateColumns={'repeat(2, minmax(0, 1fr))'}
+              gridGap={[2, 4]}
+            >
+              <AgentSkillCardList skills={selectedAgentSkills} onDelete={onRemoveAgentSkill} />
+            </Grid>
+
+            {isOpenSkillSelect && (
+              <SkillSelectModal
+                selectedSkills={selectedAgentSkills}
+                onAddSkill={onAddAgentSkill}
+                onRemoveSkill={onRemoveAgentSkill}
+                onClose={onCloseSkillSelect}
+              />
+            )}
+          </Box>
+        )}
+
+        {/* tool choice */}
+        <Box {...BoxStyles}>
+          <ToolSelect
+            selectedModel={selectedModel}
+            selectedTools={appForm.selectedTools}
+            fileSelectConfig={appForm.chatConfig.fileSelectConfig}
+            onAddTool={(e) => {
+              setAppForm((state) => ({
+                ...state,
+                selectedTools: upsertSelectedTool(state.selectedTools || [], e)
+              }));
+            }}
+            onConfigTool={skillManager.onOpenConfigTool}
+            onRemoveTool={(id, source) => {
+              setAppForm((state) => ({
+                ...state,
+                selectedTools: removeSelectedTool(state.selectedTools || [], { id, source })
+              }));
+            }}
+          />
+        </Box>
+
+        {/* dataset */}
+        <Box {...BoxStyles}>
+          <Flex alignItems={'center'}>
+            <Flex alignItems={'center'} flex={1}>
+              <MyIcon name={'core/app/simpleMode/dataset'} w={'20px'} />
+              <FormLabel ml={2}>{t('app:dataset')}</FormLabel>
+            </Flex>
+            {feConfigs?.isPlus && (
+              <Flex alignItems={'center'} mr={2}>
+                <Box fontSize={'sm'} color={'myGray.600'} whiteSpace={'nowrap'}>
+                  {t('workflow:auth_tmb_id')}
+                </Box>
+                <QuestionTip ml={1} label={t('workflow:auth_tmb_id_tip')} />
+                <Switch
+                  ml={2}
+                  size={'sm'}
+                  isChecked={!!appForm.dataset.authTmbId}
+                  onChange={(e) => {
+                    setAppForm((state) => ({
+                      ...state,
+                      dataset: {
+                        ...state.dataset,
+                        authTmbId: e.target.checked
+                      }
+                    }));
+                  }}
+                />
+              </Flex>
+            )}
+            <Button
+              variant={'transparentBase'}
+              leftIcon={<MyIcon name={'edit'} w={'14px'} />}
+              iconSpacing={1}
+              size={'sm'}
+              fontSize={'sm'}
+              onClick={onOpenDatasetParams}
+            >
+              {t('common:Params')}
+            </Button>
+            <Button
+              mr={'-5px'}
+              variant={'transparentBase'}
+              leftIcon={<SmallAddIcon />}
+              iconSpacing={1}
+              size={'sm'}
+              fontSize={'sm'}
+              onClick={onOpenKbSelect}
+            >
+              {t('common:Choose')}
+            </Button>
+          </Flex>
+          {appForm.dataset.datasets?.length > 0 && (
+            <Box my={3}>
+              <SearchParamsTip
+                searchMode={appForm.dataset.searchMode}
+                similarity={appForm.dataset.similarity}
+                limit={appForm.dataset.limit}
+                usingReRank={appForm.dataset.usingReRank}
+                usingExtensionQuery={appForm.dataset.datasetSearchUsingExtensionQuery}
+                queryExtensionModel={
+                  appForm.dataset.datasetSearchExtensionModelId ||
+                  appForm.dataset.datasetSearchExtensionModel
+                }
+                showTagFilter={!!feConfigs?.isPlus}
+                collectionFilterMatch={appForm.dataset.collectionFilterMatch}
+              />
+            </Box>
+          )}
+          <Grid gridTemplateColumns={'repeat(2, minmax(0, 1fr))'} gridGap={[2, 4]}>
+            {selectDatasets.map((dataset) => (
+              <DatasetCard
+                key={dataset.datasetId}
+                dataset={dataset}
+                onDelete={(datasetId) => {
+                  setAppForm((state) => ({
+                    ...state,
+                    dataset: {
+                      ...state.dataset,
+                      datasets:
+                        state.dataset.datasets?.filter((pre) => pre.datasetId !== datasetId) || []
+                    }
+                  }));
+                }}
+              />
+            ))}
+          </Grid>
+        </Box>
+
+        {/* File select */}
+        <Box {...BoxStyles}>
+          <FileSelectConfig
+            value={appForm.chatConfig.fileSelectConfig}
+            onChange={(e) => {
+              setAppForm((state) => ({
+                ...state,
+                chatConfig: {
+                  ...state.chatConfig,
+                  fileSelectConfig: e
+                }
+              }));
+            }}
+          />
+        </Box>
+
+        {/* variable */}
+        {/* <Box {...BoxStyles}>
+          <VariableEdit
+            variables={appForm.chatConfig.variables}
+            onChange={(e) => {
+              setAppForm((state) => ({
+                ...state,
+                chatConfig: {
+                  ...state.chatConfig,
+                  variables: e
+                }
+              }));
+            }}
+          />
+        </Box> */}
+      </Box>
+      <Box mt={4} {...cardStyles} boxShadow={'3.5'}>
+        {/* welcome */}
+        <Box {...BoxStyles}>
+          <WelcomeTextConfig
+            value={appForm.chatConfig.welcomeText}
+            isFolded={isWelcomeTextFolded}
+            onToggleFold={toggleWelcomeTextFold}
+            onChange={(e) => {
+              updateWelcomeText(e.target.value);
+            }}
+          />
+          {!isWelcomeTextFolded && (
+            <Box mt={3}>
+              <WelcomeQuestionsConfig
+                value={appForm.chatConfig.welcomeConfig?.welcomeQuestions}
+                onChange={updateWelcomeQuestions}
+              />
+            </Box>
+          )}
+        </Box>
+
+        {/* tts */}
+        <Box {...BoxStyles}>
+          <TTSSelect
+            value={appForm.chatConfig.ttsConfig}
+            onChange={(e) => {
+              setAppForm((state) => ({
+                ...state,
+                chatConfig: {
+                  ...state.chatConfig,
+                  ttsConfig: e
+                }
+              }));
+            }}
+          />
+        </Box>
+
+        {/* whisper */}
+        <Box {...BoxStyles}>
+          <WhisperConfig
+            isOpenAudio={appForm.chatConfig.ttsConfig?.type !== TTSTypeEnum.none}
+            value={appForm.chatConfig.whisperConfig}
+            onChange={(e) => {
+              setAppForm((state) => ({
+                ...state,
+                chatConfig: {
+                  ...state.chatConfig,
+                  whisperConfig: e
+                }
+              }));
+            }}
+          />
+        </Box>
+
+        {/* question guide */}
+        <Box {...BoxStyles}>
+          <QGConfig
+            appId={appId || undefined}
+            value={appForm.chatConfig.questionGuide}
+            onChange={(e) => {
+              setAppForm((state) => ({
+                ...state,
+                chatConfig: {
+                  ...state.chatConfig,
+                  questionGuide: e
+                }
+              }));
+            }}
+          />
+        </Box>
+
+        {/* question tips */}
+        {/* <Box {...BoxStyles}>
+          <InputGuideConfig
+            appId={appDetail._id}
+            value={appForm.chatConfig.chatInputGuide}
+            onChange={(e) => {
+              setAppForm((state) => ({
+                ...state,
+                chatConfig: {
+                  ...state.chatConfig,
+                  chatInputGuide: e
+                }
+              }));
+            }}
+          />
+        </Box> */}
+      </Box>
+
+      {isOpenDatasetSelect && (
+        <DatasetSelectModal
+          defaultSelectedDatasets={selectDatasets.map((item) => ({
+            datasetId: item.datasetId,
+            name: item.name,
+            avatar: item.avatar,
+            vectorModel: item.vectorModel,
+            error: item.error
+          }))}
+          onClose={onCloseKbSelect}
+          onChange={(e) => {
+            setAppForm((state) => ({
+              ...state,
+              dataset: {
+                ...state.dataset,
+                datasets: e
+              }
+            }));
+          }}
+        />
+      )}
+      {isOpenDatasetParams && (
+        <DatasetParamsModal
+          {...appForm.dataset}
+          appId={appId || undefined}
+          maxTokens={tokenLimit}
+          showTagFilter={!!feConfigs?.isPlus}
+          datasetIds={datasetIds}
+          tagFilterReferenceList={tagFilterReferenceList}
+          onClose={onCloseDatasetParams}
+          onSuccess={(e) => {
+            setAppForm((state) => ({
+              ...state,
+              dataset: {
+                ...state.dataset,
+                ...e
+              }
+            }));
+          }}
+        />
+      )}
+      <ConfirmModal />
+      {isOpenRecharge && <RechargeModal onClose={onCloseRecharge} onPaySuccess={onCloseRecharge} />}
+      {skillManager.toolConfigModal}
+    </>
+  );
+};
+
+export default React.memo(EditForm);

@@ -1,0 +1,88 @@
+---
+title: Team Mode
+description: "Configure FastGPT multi-team mode to manage team creation, member invitations, role permissions, and organization directory synchronization."
+---
+
+## Overview
+
+Currently supported team modes:
+
+1. Single-team mode (default, one global team)
+2. Multi-team mode
+3. Member sync mode (all members synced from external systems; displayed when a Commercial Edition license and SSO service URL are configured)
+
+<table className="table-hover table-striped-columns" style={{ textAlign: 'center' }}>
+  <thead>
+    <tr>
+      <th rowSpan="2" className="text-center">
+        Team Mode
+      </th>
+      <th colSpan="2" className="text-center">
+        SMS/Email Registration
+      </th>
+      <th colSpan="2" className="text-center">
+        Admin Direct Add
+      </th>
+      <th colSpan="2" className="text-center">
+        SSO Registration
+      </th>
+    </tr>
+    <tr>
+      <th className="text-center">Creates Default Team</th>
+      <th className="text-center">Joins Root Team</th>
+      <th className="text-center">Creates Default Team</th>
+      <th className="text-center">Joins Root Team</th>
+      <th className="text-center">Creates Default Team</th>
+      <th className="text-center">Joins Root Team</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td className="text-center">Single-team Mode</td>
+      <td className="text-center">❌</td>
+      <td className="text-center">✅</td>
+      <td className="text-center">❌</td>
+      <td className="text-center">✅</td>
+      <td className="text-center">❌</td>
+      <td className="text-center">✅</td>
+    </tr>
+    <tr>
+      <td className="text-center">Multi-team Mode</td>
+      <td className="text-center">✅</td>
+      <td className="text-center">❌</td>
+      <td className="text-center">✅</td>
+      <td className="text-center">❌</td>
+      <td className="text-center">✅</td>
+      <td className="text-center">❌</td>
+    </tr>
+    <tr>
+      <td className="text-center">Sync Mode</td>
+      <td className="text-center">❌</td>
+      <td className="text-center">❌</td>
+      <td className="text-center">❌</td>
+      <td className="text-center">❌</td>
+      <td className="text-center">❌</td>
+      <td className="text-center">✅</td>
+    </tr>
+  </tbody>
+</table>
+
+### Multi-team Mode
+
+In multi-team mode, a default team owned by the user is automatically created when each user is created.
+
+### Single-team Mode
+
+Single-team mode simplifies enterprise member and resource management by adding all new users directly to the `root` user's team.
+
+### Sync Mode
+
+When a Commercial Edition license and SSO service URL are configured and sync mode is enabled, members from external member systems are automatically synced to FastGPT.
+
+For specific sync methods and rules, see [SSO & External Member Sync](/en/guide/admin/sso).
+
+## Configuration
+
+In the FastGPT frontend, go to `Admin` -> `System Configuration` -> `User Configuration` to configure the team mode.
+
+![Select a team mode in Member Configuration](/imgs/optimized/teammode.png.webp)

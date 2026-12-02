@@ -1,0 +1,232 @@
+---
+title: HTTP 请求
+description: "在 FastGPT 工作流中配置 HTTP 请求节点，调用外部业务 API、传递鉴权请求头并解析响应数据。"
+---
+
+import { Alert } from '@/components/docs/Alert';
+
+## 特点
+
+- 可重复添加
+- 手动配置
+- 触发执行
+- 核心模块
+
+![特点：界面示例](/imgs/optimized/current/node-http.png.webp)
+
+## 介绍
+
+HTTP 模块会向对应的地址发送一个 `HTTP` 请求，实际操作与 Postman、Apifox 等主流接口调试工具的用法一致。
+
+- Params 为 URL 查询参数（Query），GET 请求中较为常用；路径参数直接写在请求 URL 中。
+- Body 为请求体，POST/PUT 请求中用的居多。
+- Headers 为请求头，用于传递一些特殊的信息。
+- 在 URL、Params、Body 与 Headers 输入框中输入 `/` 或 `{` 即可唤起变量选择器（插入 `{{变量}}`），直接引用**全局变量**、**系统变量**与**上游节点输出**。
+
+## 参数结构
+
+### 系统变量说明
+
+可在请求地址、请求头、Params 与 Body 中引用以下运行时系统变量：
+
+- userId: 当前触发会话的使用者 ID
+- appId: 应用的 ID
+- chatId: 当前对话的 ID（正式会话与调试预览均会生成）
+- responseChatItemId: 当前对话中 AI 回复的消息 ID（正式会话与调试预览均会生成）
+- variables: 当前对话的全局变量。
+- cTime: 当前时间。
+- histories: 历史记录（默认最多取 10 条，无法修改长度）
+
+### Params, Headers
+
+使用方法与 Postman、Apifox 一致。
+
+可通过 `{{key}}` 来引入变量。例如：
+
+| key           | value              |
+| ------------- | ------------------ |
+| appId         | `{{appId}}`        |
+| Authorization | Bearer `{{token}}` |
+
+### Body
+
+只有特定请求类型下会生效。
+
+可以写一个 `自定义的 Json`，并通过 `{{key}}` 来引入变量。例如：
+
+<Tabs items={['假设有一组变量','Http 模块中的Body声明','最终得到的解析']}>
+  <Tab value="假设有一组变量" >
+
+```json
+{
+  "string": "字符串",
+  "number": 123,
+  "boolean": true,
+  "array": [1, 2, 3],
+  "obj": {
+    "name": "FastGPT",
+    "url": "https://fastgpt.io"
+  }
+}
+```
+
+  </Tab>
+  <Tab value="Http 模块中的Body声明" >
+
+注意，在 Body 中，你如果引用 `字符串`，则需要加上 `""`，例如：`"{{string}}"`。
+
+```json
+{
+  "string": "{{string}}",
+  "token": "Bearer {{string}}",
+  "number": {{number}},
+  "boolean": {{boolean}},
+  "array": [{{number}}, "{{string}}"],
+  "array2": {{array}},
+  "object": {{obj}}
+}
+```
+
+  </Tab>
+  <Tab value="最终得到的解析" >
+
+```json
+{
+  "string": "字符串",
+  "token": "Bearer 字符串",
+  "number": 123,
+  "boolean": true,
+  "array": [123, "字符串"],
+  "array2": [1, 2, 3],
+  "object": {
+    "name": "FastGPT",
+    "url": "https://fastgpt.io"
+  }
+}
+```
+
+  </Tab>
+</Tabs>
+
+### 如何获取返回值
+
+FastGPT 支持添加多个自定义返回值。这些返回值定义了如何解析接口响应，通过 `JSON path` 语法精准提取接口返回数据中的目标字段。
+
+语法可以参考: https://github.com/JSONPath-Plus/JSONPath?tab=readme-ov-file
+
+<Tabs items={['接口响应示例','提取示例']}>
+  <Tab value="接口响应示例" >
+
+```json
+{
+  "message": "测试",
+  "data": {
+    "user": {
+      "name": "xxx",
+      "age": 12
+    },
+    "list": [
+      {
+        "name": "xxx",
+        "age": 50
+      },
+      [{ "test": 22 }]
+    ],
+    "psw": "xxx"
+  }
+}
+```
+
+  </Tab>
+  <Tab value="提取示例" >
+
+```json
+{
+  "$.message": "测试",
+  "$.data.user": { "name": "xxx", "age": 12 },
+  "$.data.user.name": "xxx",
+  "$.data.user.age": 12,
+  "$.data.list": [{ "name": "xxx", "age": 50 }, [{ "test": 22 }]],
+  "$.data.list[0]": { "name": "xxx", "age": 50 },
+  "$.data.list[0].name": "xxx",
+  "$.data.list[0].age": 50,
+  "$.data.list[1]": [{ "test": 22 }],
+  "$.data.list[1][0]": { "test": 22 },
+  "$.data.list[1][0].test": 22,
+  "$.data.psw": "xxx"
+}
+```
+
+  </Tab>
+</Tabs>
+
+你可以配置对应的 `key` 来从 `FastGPT 转化后的格式` 获取需要的值，该规则遵守 JS 的对象取值规则。例如：
+
+1. 获取 `message` 的内容，那么你可以配置 `message` 的 `key` 为 `message`，这样就可以获取到 `message` 的内容。
+2. 获取 `user的name`，则 `key` 可以为：`data.user.name`。
+3. 获取 list 中第二个元素，则 `key` 可以为：`data.list[1]`，然后输出类型选择字符串，则会自动获取到 `[ { "test": 22 } ]` 的 `json` 字符串。
+
+### 节点输出端口
+
+- **原始响应**（`httpRawResponse`，`Any`）：接口返回的完整原始响应体，默认自带且无需手动添加。
+- **自定义提取字段**：按上方 JSONPath 规则添加的自定义输出端口。
+- **错误信息**（`error`，`String`）：开启**报错捕获**后显示，输出请求失败原因。
+- **完整错误**（`system_httpRawError`，`Object`）：开启**报错捕获**后显示，输出结构化的错误详情对象。
+
+### 错误响应与排查
+
+当 HTTP 请求节点收到非 2xx 响应时，若响应体未包含 `message` 或 `msg` 字段，节点错误文本中会附加该响应体的截断片段（最多 2000 个字符），便于排查接口失败原因。
+
+### 自动格式化输出
+
+FastGPT v4.6.8 后，加入了出参格式化功能，主要以 `json` 格式化成 `字符串` 为主。如果你的输出类型选择了 `字符串`，则会将 `HTTP` 对应 `key` 的值，转成 `json` 字符串进行输出。因此，未来你可以直接从 `HTTP` 接口输出内容至 `文本拼接` 中，然后拼接适当的提示词，最终输入给 `AI对话`。
+
+## HTTP 对接业务服务示例
+
+下面是一个 POST 请求服务示例：
+
+```ts
+type RequestType = {
+  appId: string;
+  appointment: string;
+  action: 'post' | 'delete' | 'put' | 'get';
+};
+
+export async function handleAppointmentRequest(body: RequestType) {
+  try {
+    const { appId, appointment, action } = body;
+
+    const parseBody = JSON.parse(appointment);
+    if (action === 'get') {
+      return await getRecord(appId, parseBody);
+    }
+    if (action === 'post') {
+      return await createRecord(appId, parseBody);
+    }
+    if (action === 'put') {
+      return await putRecord(appId, parseBody);
+    }
+    if (action === 'delete') {
+      return await removeRecord(appId, parseBody);
+    }
+
+    return {
+      response: '异常'
+    };
+  } catch (err) {
+    return {
+      response: '异常'
+    };
+  }
+}
+```
+
+## 作用
+
+通过 HTTP 模块你可以无限扩展，比如：
+
+- 操作数据库
+- 调用外部数据源
+- 执行联网搜索
+- 发送邮箱
+- ……

@@ -1,0 +1,111 @@
+---
+title: 版本&升级说明
+description: '阅读 FastGPT 自部署版本升级标准操作指南，掌握镜像版本号规则、启动迁移、后台迁移与跨版本升级流程。'
+---
+
+## 版本说明
+
+从 4.14.11 开始，为了区分稳定版和快速迭代版，对版本命名进行了调整，未来将按以下方式进行版本命名：
+
+1. 维护 2 个稳定版本。例如当前迭代功能处于 4.17.x 版本，同时维护 4.14.x 和 4.15.x 两个历史稳定版本。
+2. 稳定版本命名不带后缀，例如：4.15.0, 4.15.1, 4.17.0, 4.17.3。某稳定版发现问题时，会修复后发布同系列补丁版本，并同步修复到相邻稳定版，在保持既有功能范围的前提下完成修复。
+3. 快速迭代版本命名带后缀，例如：4.17.0-beta1, 4.17.0-beta2, 4.17.0-beta3。
+4. 迭代版本约 2 个月发布一次稳定版。4.17.0 起登记的系统迁移任务在主应用启动后自动执行；4.16.x 及更早版本提供聚合升级脚本，可通过一次请求完成该周期的升级迁移。
+
+生产环境建议直接升级不带 beta 后缀的稳定版本，以确保系统平稳可靠。
+
+## 升级说明
+
+FastGPT 升级通常包括两个步骤：
+
+1. 修改镜像名
+2. 执行升级初始化脚本
+
+如果使用 FastGPT 自带的 MongoDB 5.x 并希望迁移到 8.x，请参考 [MongoDB 5.x 迁移到 8.x（导出/恢复）](/zh-CN/self-host/upgrading/mongodb-8)。
+
+## 镜像名
+
+**git 版**
+
+- FastGPT 主镜像: ghcr.io/labring/fastgpt
+- Plugin 镜像: ghcr.io/labring/fastgpt-plugin
+- 代码沙箱镜像: ghcr.io/labring/fastgpt-code-sandbox
+- AI Proxy 镜像: ghcr.io/labring/aiproxy
+- Agent Sandbox Volume Manager 镜像: ghcr.io/labring/fastgpt-agent-volume-manager
+- Agent Sandbox 镜像: ghcr.io/labring/fastgpt-agent-sandbox
+- Agent Sandbox Proxy 镜像: ghcr.io/labring/fastgpt-agent-sandbox-proxy
+- 商业版镜像: ghcr.io/labring/fastgpt-pro
+
+**国内镜像源**
+
+- FastGPT 主镜像: ghcr.dockerproxy.net/labring/fastgpt
+- Plugin 镜像: ghcr.dockerproxy.net/labring/fastgpt-plugin
+- 代码沙箱镜像: ghcr.dockerproxy.net/labring/fastgpt-code-sandbox
+- AI Proxy 镜像: registry.cn-hangzhou.aliyuncs.com/labring/aiproxy
+- Agent Sandbox Volume Manager 镜像: ghcr.dockerproxy.net/labring/fastgpt-agent-volume-manager
+- Agent Sandbox 镜像: ghcr.dockerproxy.net/labring/fastgpt-agent-sandbox
+- Agent Sandbox Proxy 镜像: ghcr.dockerproxy.net/labring/fastgpt-agent-sandbox-proxy
+- 商业版镜像: ghcr.dockerproxy.net/labring/fastgpt-pro
+
+各服务使用目标版本部署模板指定的镜像 Tag。配套服务的版本号可能各自独立，升级前记录完整镜像组合与配置。
+
+> **注意**：全新部署模板中的数据库镜像与数据卷挂载路径会随大版本演进（例如默认 PostgreSQL 向量库 `fastgpt-vector` 与 AI Proxy 数据库 `fastgpt-aiproxy-pg` 已升级至 PG 18 且挂载路径调整为 `/var/lib/postgresql`，MongoDB 已更新至 `8.3.17`）。已有部署升级 FastGPT 应用时，请保留两套 PostgreSQL 与 MongoDB 原有的镜像及数据卷挂载配置，仅更新应用及配套服务镜像；数据库版本切换应作为独立迁移步骤在备份后单独执行。
+
+如果现有 Docker Compose 使用旧阿里云地址，升级时按上表更新 FastGPT 服务的完整镜像引用，包括仓库地址和标签。启用 Agent Sandbox 时，同时更新预拉取镜像和 `AGENT_SANDBOX_OPENSANDBOX_IMAGE`，使它们指向同一镜像。
+
+## Sealos 修改镜像
+
+1. 打开 [Sealos Cloud](https://cloud.sealos.io?uid=fnWRt09fZP)，找到桌面上的应用管理
+
+![打开 Sealos 桌面应用管理](/imgs/optimized/updateImageSealos1.jpg.webp)
+
+2. 选择对应的应用 - 点击右边三个点 - 变更
+
+![进入 Sealos 应用变更配置页面](/imgs/optimized/updateImageSealos2.png.webp)
+
+3. 修改镜像 - 确认变更
+
+   如果要修改配置文件，可以拉到下面的 `配置文件` 进行修改。
+
+![修改容器镜像版本并确认变更](/imgs/optimized/updateImageSealos3.png.webp)
+
+## Docker-Compose 修改镜像
+
+直接修改 `yml` 文件中的 `image: ` 即可。随后执行:
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+## 执行升级初始化脚本
+
+镜像更新完后，查看文档中对应版本的发布说明。需要执行升级脚本的版本会带 `升级脚本` 标签，打开对应的文档，按说明执行即可：4.17.0 起，登记的迁移任务在主应用启动后自动执行，需手动触发的任务在「管理员 > 版本升级」页面执行；4.16.x 及更早版本的升级脚本，大部分需要发送一个 `POST` 请求。
+
+## 升级执行与回退要点
+
+### 为什么需要执行升级脚本
+
+升级脚本负责把历史数据迁移、回填为新版本使用的数据结构。在 FastGPT 4.17+ 中，主应用启动时自动调用分布式数据迁移执行器。多个副本通过 MongoDB 租约竞选执行权，按序自动执行注册的结构回填与迁移任务，并记录断点游标支持中断重试。面对大数据量业务库迁移，建议在维护窗口期执行并预留时间。
+
+### `{{host}}` 是什么
+
+`{{}}` 代表变量，`{{host}}` 代表一个名为 host 的变量。指的是你服务器的域名或 IP。
+
+Sealos 中，你可以在下图中找到你的域名：
+
+![在 Sealos 应用详情中查看公网访问域名](/imgs/optimized/updateImageSealos4.png.webp)
+
+### 如何获取 rootkey
+
+从 `docker-compose.yml` 中获取 `ROOT_KEY` 的值。官方模板中写的是 `ROOT_KEY: *x-system-key`，实际值在文件顶部的 `x-system-key` 一行。
+
+sealos 中可以从上图左侧的环境变量中获取。
+
+### 如何跨版本升级
+
+1. 阅读跨越版本的发布说明，遵循指定升级路径及必需的中间版本。
+2. 一致性备份 MongoDB、向量库、对象存储和配置，并在独立环境验证恢复。
+3. 使用生产数据副本演练，检查启动迁移状态，执行对应版本明确要求的手动步骤。
+4. 在维护窗口升级，验证登录、导入、检索、对话和文件下载后再恢复流量。
+5. 准备相互兼容的应用镜像与数据备份作为回退方案。涉及数据迁移时，回退可能需要同时恢复旧版数据状态。

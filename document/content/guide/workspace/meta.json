@@ -1,0 +1,10 @@
+{
+  "title": "团队与账号",
+  "root": false,
+  "pages": [
+    "team",
+    "usage-and-billing",
+    "customDomain",
+    "models"
+  ]
+}

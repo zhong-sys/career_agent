@@ -1,0 +1,15 @@
+{
+  "title": "Get Started",
+  "root": false,
+  "pages": [
+    "index",
+    "quick-start",
+    "first-agent",
+    "first-workflow",
+    "knowledge-qa",
+    "cli",
+    "examples",
+    "!concepts",
+    "!application-types"
+  ]
+}

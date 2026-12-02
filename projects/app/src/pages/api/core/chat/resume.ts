@@ -1,0 +1,324 @@
+import { i18nT } from '@fastgpt/global/common/i18n/utils';
+import { getChatGenerationStatuses } from '@fastgpt/service/core/chat/generationLease';
+import type { NextApiRequest, NextApiResponse } from 'next';
+import {
+  ResumeStreamParamsSchema,
+  StreamNoNeedToBeResumeSchema,
+  type StreamNoNeedToBeResumeType
+} from '@fastgpt/global/openapi/core/ai/api';
+import { NextAPI } from '@/service/middleware/entry';
+import { MongoChat } from '@fastgpt/service/core/chat/chatSchema';
+import { MongoApp } from '@fastgpt/service/core/app/schema';
+import { AppTypeEnum } from '@fastgpt/global/core/app/constants';
+import { authChatTargetCrud } from '@fastgpt/service/core/chat/auth';
+import {
+  ChatGenerateStatusEnum,
+  ChatRoleEnum,
+  ChatSourceTypeEnum
+} from '@fastgpt/global/core/chat/constants';
+import {
+  StreamResumeCompletedEvent,
+  StreamResumePhaseEnum,
+  StreamResumePhaseEvent,
+  StreamResumeUnavailableEvent
+} from '@fastgpt/global/core/workflow/runtime/constants';
+import {
+  getStreamResumeTtlSeconds,
+  catchUpAllHistoryItems,
+  _resume,
+  getStreamResumeUnavailableState
+} from '@fastgpt/service/core/chat/resume';
+import { getChatItems } from '@fastgpt/service/core/chat/controller';
+import { addPreviewUrlToChatItems } from '@fastgpt/service/core/chat/utils';
+import {
+  chatItemResponsePreviewProjection,
+  sanitizeOutLinkChatHistoryItem,
+  transformPreviewHistories
+} from '@/global/core/chat/utils';
+import { AuthUserTypeEnum } from '@fastgpt/global/support/permission/constant';
+import {
+  removeAIResponseCite,
+  stripModerationRecordsFromNodeResponses
+} from '@fastgpt/global/core/chat/utils';
+import { getChatItemValueType } from '@/service/core/chat/utils';
+import { delay } from '@fastgpt/global/common/system/utils';
+import { buildChatSourceQuery } from '@fastgpt/service/core/chat/source';
+import { parseApiInput } from '@fastgpt/service/common/zod/requestParseError';
+import { translateApiMessage } from '@fastgpt/service/common/i18n/request';
+
+const completedChatPageSize = 10;
+const resumeUnavailablePollIntervalMs = 3000;
+type CurrentChatState = Pick<StreamNoNeedToBeResumeType, 'chatGenerateStatus' | 'hasBeenRead'>;
+const resumeGeneratingRequiresSseMessage = i18nT('common:api_error.resume_requires_sse');
+
+const isResponseClosed = (res: NextApiResponse) =>
+  !!(res.closed || res.writableEnded || res.destroyed);
+
+const writeResumePhase = (res: NextApiResponse, phase: StreamResumePhaseEnum) => {
+  if (isResponseClosed(res)) return;
+  res.write(`event: ${StreamResumePhaseEvent}\ndata: ${phase}\n\n`);
+};
+
+const writeSseEvent = (res: NextApiResponse, event: string, data: string) => {
+  if (isResponseClosed(res)) return;
+  res.write(`event: ${event}\ndata: ${data}\n\n`);
+};
+
+const writeSseComment = (res: NextApiResponse, comment: string) => {
+  if (isResponseClosed(res)) return;
+  res.write(`: ${comment}\n\n`);
+};
+
+const writeResumeUnavailable = (
+  res: NextApiResponse,
+  data: Awaited<ReturnType<typeof getStreamResumeUnavailableState>>
+) => {
+  if (!data) return;
+  writeSseEvent(res, StreamResumeUnavailableEvent, JSON.stringify(data));
+};
+
+const initSseResponse = (res: NextApiResponse) => {
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders();
+};
+
+const shouldRespondWithSse = (req: NextApiRequest) => {
+  const accept = req.headers?.accept;
+  if (Array.isArray(accept)) {
+    return accept.some((item) => item.includes('text/event-stream'));
+  }
+  return accept?.includes('text/event-stream') ?? false;
+};
+
+export const config = {
+  api: {
+    // 仅使用 query，无 body；关闭默认 body 解析以免干扰
+    bodyParser: false
+  }
+};
+
+// GET /api/core/chat/resume?chatId=xxx&appId=xxx 或 skillId=xxx（断线续传）
+async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const { customUid, authProxy, chatId, sourceType, sourceId, outLinkAuthData } = parseApiInput({
+    req,
+    querySchema: ResumeStreamParamsSchema
+  }).query;
+  const respondWithSse = shouldRespondWithSse(req);
+
+  const authRes = await authChatTargetCrud({
+    customUid,
+    authProxy,
+    sourceType,
+    sourceId,
+    req,
+    chatId,
+    outLinkAuthData,
+    authToken: true
+  });
+  const { teamId, showCite = true, canWrite = false } = authRes;
+  const isOutLink = authRes.authType === AuthUserTypeEnum.outLink;
+  const canReadModerationRecords = Boolean(canWrite);
+  const resolvedSourceId = authRes.sourceId;
+
+  const findCurrentChat = async (): Promise<CurrentChatState> => {
+    const chat = await MongoChat.findOne(
+      { chatId, ...buildChatSourceQuery({ sourceType, sourceId: resolvedSourceId }) },
+      { hasBeenRead: 1 }
+    ).lean();
+    if (!chat) {
+      return Promise.reject(new Error('Chat not found'));
+    }
+    // 恢复沿用默认空闲降级：读取异常可能提前结束当前连接，后台任务仍可继续执行。
+    // Redis 恢复正常且原任务 lease 仍有效时，后续发送会被 chatIsGenerating 拦截；
+    // 启用自动恢复的客户端会保留输入、刷新记录并重新恢复原任务。持续 Redis 故障仍按降级处理。
+    const generationStatuses = await getChatGenerationStatuses({
+      sourceType,
+      sourceId: resolvedSourceId,
+      chatIds: [chatId]
+    });
+    return {
+      hasBeenRead: chat.hasBeenRead ?? false,
+      chatGenerateStatus: generationStatuses.get(chatId) ?? ChatGenerateStatusEnum.done
+    };
+  };
+
+  const findCompletedChat = async (): Promise<StreamNoNeedToBeResumeType> => {
+    const [chat, app] = await Promise.all([
+      findCurrentChat(),
+      sourceType === ChatSourceTypeEnum.app
+        ? (authRes.app ?? MongoApp.findById(resolvedSourceId, 'type').lean())
+        : null
+    ]);
+    const isPlugin = app?.type === AppTypeEnum.workflowTool;
+    const result = await getChatItems({
+      sourceType,
+      sourceId: resolvedSourceId,
+      chatId,
+      field:
+        'obj value adminFeedback userGoodFeedback userBadFeedback time hideInUI durationSeconds errorMsg customFeedbacks isFeedbackRead deleteTime',
+      limit: completedChatPageSize,
+      nodeResponseMode: isPlugin ? 'full' : 'preview',
+      nodeResponsePreviewProjection: chatItemResponsePreviewProjection
+    });
+
+    const previewHistories = await addPreviewUrlToChatItems(
+      result.histories,
+      isPlugin ? 'workflowTool' : 'chatFlow'
+    );
+    const histories =
+      isOutLink && !isPlugin
+        ? previewHistories.map((item) => sanitizeOutLinkChatHistoryItem(item, showCite))
+        : previewHistories;
+
+    const rawList = isPlugin ? histories : transformPreviewHistories(histories, showCite);
+    const list = rawList.map((item) => {
+      const chatItem = {
+        ...item,
+        // 已弃用的兼容别名；客户端聊天业务统一使用 dataId。
+        id: item.dataId!
+      };
+      if (isPlugin && !showCite && chatItem.obj === ChatRoleEnum.AI) {
+        chatItem.value = removeAIResponseCite(chatItem.value, false);
+      }
+      if (isPlugin) {
+        chatItem.value = chatItem.value.map((value) => ({
+          ...value,
+          type: getChatItemValueType(value)
+        }));
+      }
+      if (!canReadModerationRecords && chatItem.obj === ChatRoleEnum.AI && chatItem.responseData) {
+        chatItem.responseData = stripModerationRecordsFromNodeResponses(chatItem.responseData);
+      }
+      return chatItem;
+    });
+
+    return StreamNoNeedToBeResumeSchema.parse({
+      ...chat,
+      hasBeenRead: true,
+      records: {
+        list,
+        total: result.total,
+        hasMorePrev: result.hasMorePrev,
+        hasMoreNext: result.hasMoreNext
+      }
+    });
+  };
+
+  const makeSureTheCompletedChatHasBeenRead = async () => {
+    await MongoChat.updateOne(
+      { ...buildChatSourceQuery({ sourceType, sourceId: resolvedSourceId }), chatId },
+      { $set: { hasBeenRead: true } }
+    );
+  };
+
+  const waitForCompletedChat = async () => {
+    const deadlineAt = Date.now() + getStreamResumeTtlSeconds() * 1000;
+
+    while (!isResponseClosed(res)) {
+      const chat = await findCurrentChat();
+
+      if (chat.chatGenerateStatus !== ChatGenerateStatusEnum.generating) {
+        await makeSureTheCompletedChatHasBeenRead();
+        return findCompletedChat();
+      }
+
+      const remainingMs = deadlineAt - Date.now();
+      if (remainingMs <= 0) {
+        return;
+      }
+
+      writeSseComment(res, 'ping');
+      await delay(Math.min(resumeUnavailablePollIntervalMs, remainingMs));
+    }
+  };
+
+  const { chatGenerateStatus } = await findCurrentChat();
+
+  // Chat has been completed, no need to catch up history items and resume stream
+  if (chatGenerateStatus !== ChatGenerateStatusEnum.generating) {
+    await makeSureTheCompletedChatHasBeenRead();
+    const completedChat = await findCompletedChat();
+
+    if (!respondWithSse) {
+      return completedChat;
+    }
+
+    initSseResponse(res);
+    writeSseEvent(res, StreamResumeCompletedEvent, JSON.stringify(completedChat));
+    writeSseEvent(res, 'done', '[DONE]');
+    res.end();
+    return;
+  }
+
+  if (!respondWithSse) {
+    res.status(406).json({
+      code: 406,
+      statusText: 'error',
+      message: translateApiMessage(resumeGeneratingRequiresSseMessage, res),
+      data: null
+    });
+    return;
+  }
+
+  initSseResponse(res);
+
+  req.on('close', () => {
+    res.end();
+  });
+
+  const unavailableState = await getStreamResumeUnavailableState({
+    teamId,
+    sourceType,
+    sourceId: resolvedSourceId,
+    chatId
+  });
+
+  writeResumePhase(res, StreamResumePhaseEnum.catchup);
+
+  if (unavailableState) {
+    writeResumeUnavailable(res, unavailableState);
+    const completedChat = await waitForCompletedChat();
+    if (completedChat) {
+      writeSseEvent(res, StreamResumeCompletedEvent, JSON.stringify(completedChat));
+    }
+    writeSseEvent(res, 'done', '[DONE]');
+    res.end();
+    return;
+  }
+
+  const cursor = await catchUpAllHistoryItems({
+    res,
+    teamId,
+    sourceType,
+    sourceId: resolvedSourceId,
+    chatId,
+    canReadModerationRecords
+  });
+
+  writeResumePhase(res, StreamResumePhaseEnum.live);
+  await _resume({
+    res,
+    teamId,
+    sourceType,
+    sourceId: resolvedSourceId,
+    chatId,
+    cursor,
+    canReadModerationRecords
+  });
+
+  // 进程退出不会再写 done 事件；阻塞读取发现 lease 失效后，补齐持久化记录并结束恢复。
+  if (!isResponseClosed(res)) {
+    const chat = await findCurrentChat();
+    if (chat.chatGenerateStatus !== ChatGenerateStatusEnum.generating) {
+      await makeSureTheCompletedChatHasBeenRead();
+      writeSseEvent(res, StreamResumeCompletedEvent, JSON.stringify(await findCompletedChat()));
+      writeSseEvent(res, 'done', '[DONE]');
+    }
+  }
+  res.end();
+}
+
+export default NextAPI(handler);

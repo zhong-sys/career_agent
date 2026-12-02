@@ -1,0 +1,11 @@
+{
+  "title": "Third-Party Datasets",
+  "description": "API, Lark, Yuque, DingTalk, and custom third-party Dataset guides.",
+  "pages": [
+    "api_dataset",
+    "lark_dataset",
+    "yuque_dataset",
+    "dingtalk_dataset",
+    "!third_dataset"
+  ]
+}

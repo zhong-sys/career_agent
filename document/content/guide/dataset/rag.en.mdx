@@ -1,0 +1,103 @@
+---
+title: "RAG Architecture and Anti-Hallucination"
+description: Master the RAG execution loop, context assembly, truncation strategies, evaluation metrics, and anti-hallucination engineering controls.
+---
+
+{/* Preserve incoming bookmarks for reorganized sections. */}
+<span id="1-introduction" />
+<span id="11-definition-of-rag" />
+<span id="21-retriever" />
+<span id="51-data-collection-and-dataset-construction" />
+<span id="52-data-chunking-and-content-management" />
+<span id="2-core-mechanisms-of-rag" />
+<span id="22-generator" />
+<span id="23-rag-workflow" />
+<span id="3-how-rag-works" />
+<span id="31-retrieval-phase" />
+<span id="32-generation-phase" />
+<span id="33-multi-turn-interaction-and-feedback" />
+<span id="4-advantages-and-limitations-of-rag" />
+<span id="41-advantages" />
+<span id="42-limitations" />
+<span id="421-retriever-dependency-and-quality-issues" />
+<span id="424-generated-content-controllability-and-transparency" />
+<span id="423-dataset-updates-and-maintenance" />
+<span id="422-generator-computational-complexity-and-performance-bottlenecks" />
+<span id="5-rag-improvement-directions" />
+<span id="53-retrieval-optimization" />
+<span id="54-answer-generation-and-optimization" />
+<span id="55-rag-pipeline" />
+<span id="6-rag-case-studies" />
+<span id="7-rag-use-cases" />
+<span id="71-intelligent-qa-systems" />
+<span id="72-information-retrieval-and-text-generation" />
+<span id="73-other-use-cases" />
+<span id="8-summary" />
+<span id="how-material-becomes-searchable" />
+<span id="the-stages-behind-an-answer" />
+<span id="retrieval-ranking-and-answer-correctness" />
+<span id="content-updates-and-published-configuration" />
+<span id="quality-latency-and-maintenance-ownership" />
+<span id="application-scope" />
+
+Retrieval-Augmented Generation (RAG) is a critical architectural pattern combining static knowledge assets with large language models. FastGPT combines retrieval, reference prompts, and citations to reduce unsupported answers. Validate factual accuracy with a representative test set.
+
+## The Complete RAG Execution Loop
+
+A configured RAG pipeline can contain the following phases. Query rewriting, hybrid search, and reranking depend on application settings:
+
+![RAG question-answering flow](/imgs/diagrams/rag-pipeline.en.light.svg)
+
+---
+
+## Core Evaluation Metric Framework
+
+Evaluating knowledge base RAG performance centers around four key dimensions:
+
+| Metric | Definition and Focus | Optimization Levers |
+| --- | --- | --- |
+| **Recall** | Whether the chunk containing the ground truth was successfully retrieved | Adjust chunk boundaries, enable hybrid search, tune embedding models |
+| **Precision** | Proportion of retrieved chunks that provide direct factual value | Integrate Rerank models for second-pass scoring; increase Lowest correlation thresholds |
+| **Context Redundancy** | Density of irrelevant information in the model context | Refine chunk size limits, lower citation token budgets, eliminate duplicate data chunks |
+| **Factual Faithfulness** | Degree of alignment between model statements and cited reference material | Strengthen prompt constraints, select models with strong instruction-following capabilities |
+
+---
+
+## Context Assembly and Token Budgeting
+
+Large language models feature maximum context window boundaries, and model attention degrades across lengthy prompts. FastGPT enforces structured context assembly rules:
+
+1. **Token Allocation**: The system partitions context into four allocations: global system prompt, multi-turn history, retrieved knowledge chunks, and completion token headroom.
+2. **Relevance Ordering**: Candidate order follows the active retrieval and reranking configuration. Inspect the returned references to confirm that relevant evidence survives selection.
+3. **Safe Boundary Truncation**: Retrieval keeps whole chunks and can cross the token-budget boundary with its final chunk. The AI Chat stage applies its own reference limits; inspect the final assembled context.
+
+![Prompt context assembly and parameter configuration](/imgs/optimized/current/citation-prompt-settings.png.webp)
+
+---
+
+## Three Pillars of Anti-Hallucination Engineering
+
+Use the following controls and verify their behavior in the published application:
+
+### 1. Grounded System Instructions
+Define explicit operational boundaries within the prompt:
+```text
+You are a corporate policy assistant.
+Answer user questions strictly using the retrieved reference material below.
+When the references do not record the requested information, respond that the documentation contains no record, identify the missing details, and direct the user to the appropriate department.
+Do not infer unrecorded figures, deadlines, or promises from external knowledge.
+```
+
+### 2. Hard Lowest Correlation Threshold Filtering
+Calibrate **Lowest correlation** thresholds using labeled queries and verify the active score-filter mode. Configure and test an empty-result branch or insufficient-evidence prompt in the application.
+
+### 3. End-to-End Citation Transparency
+During response generation, the engine tracks and outputs the source file name, chunk text, and collection ID for each used candidate. Front-end chat widgets render clickable citation pills, enabling business users to verify statements against source text.
+
+![Citation verification against source material](/imgs/optimized/current/citation-reader-full-text.png.webp)
+
+## Next Steps
+
+- Test retrieval scores: Follow [Search Testing and Retrieval Parameters](/en/guide/dataset/test-retrieval).
+- Connect to conversational models: Follow [Connecting Knowledge Bases to Applications](/en/guide/dataset/connect-application).
+- Granular search filtering: Review [Collection Tag System](/en/guide/dataset/collection_tags).

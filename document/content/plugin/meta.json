@@ -1,0 +1,16 @@
+{
+  "title": "插件开发",
+  "description": "开发、调试和发布 FastGPT 插件",
+  "pages": [
+    "intro",
+    "quick-start",
+    "system-tool-development",
+    "moderation",
+    "model-presets",
+    "debugging-and-publishing",
+    "package-reference",
+    "!team-installation",
+    "!runtime"
+  ],
+  "order": 2
+}

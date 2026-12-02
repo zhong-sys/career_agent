@@ -1,0 +1,53 @@
+{
+  "name": "@fastgpt/code-sandbox",
+  "version": "5.0.0",
+  "description": "FastGPT Code Sandbox - Node + Hono + 统一子进程模型",
+  "author": "",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "build:native:js": "gcc -shared -fPIC -O2 -Wall -Wextra -I/usr/local/include/node -o src/isolated/fastgpt_js_sandbox.node native/js-sandbox/fastgpt_js_sandbox.c -lseccomp && gcc -O2 -Wall -Wextra -o src/isolated/fastgpt_js_launcher native/js-sandbox/launcher.c -lseccomp",
+    "build:native:python": "cd native/python-sandbox && go build -buildmode=c-shared -o ../../src/isolated/fastgpt_python_sandbox.so ./cmd/lib",
+    "build": "sh build.sh",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "engines": {
+    "node": "^22.23.4 || ^24.22.1 || ^26.12.1",
+    "pnpm": "10.x"
+  },
+  "dependencies": {
+    "@fastgpt-sdk/otel": "workspace:*",
+    "@hono/node-server": "catalog:",
+    "@fastgpt/global": "workspace:*",
+    "@t3-oss/env-core": "catalog:",
+    "acorn": "^8.15.0",
+    "acorn-walk": "^8.3.4",
+    "axios": "catalog:",
+    "crypto-js": "^4.2.0",
+    "dayjs": "catalog:",
+    "dotenv": "^17.3.1",
+    "hono": "catalog:",
+    "http-proxy-agent": "^7.0.2",
+    "https-proxy-agent": "^7.0.6",
+    "moment": "^2.31.0",
+    "proxy-from-env": "^1.1.0",
+    "qs": "catalog:",
+    "socks-proxy-agent": "^8.0.5",
+    "uuid": "^9.0.1",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/proxy-from-env": "^1.0.4",
+    "lodash": "4.18.1",
+    "tsdown": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "@vitest/coverage-v8": "catalog:"
+  }
+}

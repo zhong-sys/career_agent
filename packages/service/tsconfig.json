@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "moduleResolution": "bundler"
+  },
+  "include": ["**/*.ts", "**/*.tsx", "**/*.d.ts"],
+  "exclude": [
+    "node_modules",
+    "**/node_modules",
+    "**/test/**",
+    "**/*.test.ts",
+    "**/*.benchmark.ts",
+    "**/*.spec.ts",
+    "vitest*.config.ts",
+    "dist",
+    "**/dist/**",
+    "coverage",
+    "**/coverage/**",
+    ".tsc-out"
+  ]
+}

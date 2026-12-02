@@ -1,0 +1,12 @@
+{
+  "title": "Skills",
+  "root": false,
+  "pages": [
+    "!intro",
+    "initialization",
+    "development",
+    "version",
+    "integration",
+    "package-reference"
+  ]
+}

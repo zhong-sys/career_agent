@@ -1,0 +1,189 @@
+---
+title: Deploy with Sealos
+description: Deploy FastGPT and its required database services on Sealos Cloud with one click.
+---
+
+import { Alert } from '@/components/docs/Alert';
+
+Deploying FastGPT on Sealos Cloud provisions the FastGPT app, MongoDB, PostgreSQL (`pgvector`), object storage, and AI Proxy from a one-click cloud-native template with elastic resource scaling and automatic networking.
+
+## Deployment Architecture
+
+![FastGPT core deployment](/imgs/diagrams/deployment-core.en.light.svg)
+
+## Multi-Model Support
+
+Current FastGPT uses AI Proxy for model channels. Template components, defaults, and images can change between releases. Inspect model, database, and object-storage settings in the selected template before deployment.
+
+See: [Current model configuration](/en/self-host/config/model/intro)
+
+## One-Click Deployment
+
+Use a Sealos template to create the application and its dependencies. Choose a region based on user location, model-service connectivity, resource requirements, and current pricing. Screenshots below include older template interfaces; use the components and fields of your selected template.
+
+### Singapore Region
+
+Before selecting Singapore, verify connectivity for your users and required model services, and check current pricing.
+
+<a
+  href="https://template.cloud.sealos.io/deploy?templateName=fastgpt&uid=fnWRt09fZP"
+  rel="external"
+  target="_blank"
+>
+  <img
+    src="https://cdn.jsdelivr.net/gh/labring-actions/templates@main/Deploy-on-Sealos.svg"
+    alt="Deploy on Sealos"
+  />
+</a>
+
+### Beijing Region
+
+Before selecting Beijing, verify connectivity for your users and required model services, and check current pricing.
+
+<a
+  href="https://bja.sealos.run/?openapp=system-template%3FtemplateName%3Dfastgpt&uid=fnWRt09fZP"
+  rel="external"
+  target="_blank"
+>
+  <img
+    src="https://raw.githubusercontent.com/labring-actions/templates/main/Deploy-on-Sealos.svg"
+    alt="Deploy on Sealos"
+  />
+</a>
+
+### 1. Start Deployment
+
+Since databases need to be deployed, wait 2–4 minutes after deployment before accessing. The default uses minimal resources, so the first access may be slow.
+
+Inspect initial administrator credentials, databases, object storage, and AI Proxy settings. Older templates may expose `root_password`, `base_url`, and `api_key` fields; the selected template defines the current parameters.
+
+![1. Start Deployment — interface example](/imgs/optimized/sealos1.png.webp)
+
+After clicking deploy, you'll be redirected to the app management page. Click the details button on the right side of the `fastgpt` main app (named fastgpt-xxxx), as shown below.
+
+![1. Start Deployment — interface example](/imgs/optimized/sealos-deploy1.jpg.webp)
+
+After clicking details, you'll see the FastGPT deployment management page. Click the link in the external access address to open the FastGPT service.
+
+To bind a custom domain or modify deployment parameters, click **Change** in the top right and follow Sealos' instructions.
+
+![1. Start Deployment — interface example](/imgs/optimized/sealos2.png.webp)
+
+### 2. Log In
+
+Username: `root`
+
+Password: for v4.17.3 and later, the first login opens the **Account activation** modal and requires a new password before you continue; new instances start with the initial password `123456`. For v4.17.2 and earlier, use the initial administrator password configured in the template; older templates call this `root_password`.
+
+### 3. Configure Models
+
+After login, configure a language model in **Admin → System Resources → System Models**. Knowledge retrieval also requires an embedding model. Test channel connectivity on the **Model provider** tab and then the selected models.
+
+### 4. Verify Knowledge-Base Q&A
+
+Complete [your first knowledge-base Q&A](/en/guide/getting-started/knowledge-qa) to verify file ingestion, indexing, answers, and citations.
+
+[View model configuration tutorial](/en/self-host/config/model/intro)
+
+## Pricing
+
+Sealos uses pay-as-you-go billing based on allocated CPU, memory, and disk. For specific pricing, open the **Cost Center** in the Sealos control panel.
+
+## Using Sealos
+
+### Overview
+
+Inspect all template services in App Launchpad and Database. Record images, persistent storage, and dependencies. Commercial deployments commonly include an additional commercial service; the template and enabled capabilities determine the actual component count.
+
+![Overview — interface example](/imgs/optimized/onSealos1.png.webp)
+
+Click details on the right to view each app's information.
+
+### Modifying Config Files and Environment Variables
+
+In Sealos, open **App Launchpad** to see deployed FastGPT apps, and open **Database** to see corresponding databases.
+
+In **App Launchpad**, select FastGPT, click **Change**, and you'll see environment variables and config files.
+
+![Modifying Config Files and Environment Variables — interface example](/imgs/optimized/fastgptonsealos1.png.webp)
+
+<Alert icon="🤖" context="success">
+  Before pausing or deleting services, inspect the complete dependency and persistent-data
+  inventory. Verify backups and restoration before handling individual services.
+</Alert>
+
+### How to Update/Upgrade FastGPT
+
+Before upgrading, review the [Upgrade Instructions](/en/self-host/upgrading/upgrade-instruction), upgrade sequentially through minor versions (for example, from v4.17.2 to v4.17.3), and check whether any system migration tasks require attention after each version.
+
+Upgrade steps:
+
+1. Check the [update documentation](/en/self-host/upgrading/upgrade-instruction) to confirm the target version — avoid skipping versions.
+2. Open Sealos app management
+3. Locate the main service, commercial service, and dependencies requiring a coordinated upgrade in the template inventory
+4. Click the 3 dots on the right side of the app, then **Change**. Or click details, then **Change** in the top right.
+5. Modify the image version number
+
+![How to Update/Upgrade FastGPT — interface example](/imgs/optimized/onsealos2.png.webp)
+
+6. Click **Change/Restart** to automatically pull the latest image and update
+7. Run the initialization script for the corresponding version (if applicable)
+
+### How to Get the FastGPT Access Link
+
+Open the corresponding app and click the external access address.
+
+![How to Get the FastGPT Access Link — interface example](/imgs/optimized/onsealos3.png.webp)
+
+### Configure a Custom Domain
+
+Click **Change** on the app -> **Custom Domain** -> enter domain -> configure domain CNAME -> confirm -> confirm change.
+
+![Configure a Custom Domain — interface example](/imgs/optimized/onsealos4.png.webp)
+
+### How to Modify Environment Variables
+
+Open Sealos app management -> find the app -> **Change** -> edit environment variables -> click confirm change in the top right.
+
+![How to Modify Environment Variables — interface example](/imgs/optimized/onsealos5.png.webp)
+
+[Environment Variables](/en/self-host/config/env)
+
+### Modify Site Name and Favicon
+
+Add these environment variables to the app:
+
+```
+SYSTEM_NAME=FastGPT
+SYSTEM_DESCRIPTION=
+SYSTEM_FAVICON=/favicon.ico
+```
+
+SYSTEM_FAVICON can be a URL.
+
+### Mount a Logo
+
+Check [license conditions](/en/guide/version/opensource/license) and the current commercial administration interface before customizing branding. The legacy SVG mount example below applies to images retaining this path.
+
+Add a mounted file with path: `/app/projects/app/public/icon/logo.svg`, with the SVG content as the value.
+
+![Mount a Logo — interface example](/imgs/optimized/onsealos7.png.webp)
+
+![Mount a Logo — interface example](/imgs/optimized/onsealos8.png.webp)
+
+### Commercial Edition Config File
+
+Legacy commercial images that mount `config.json` use the following structure (in v4.15.0 and later, configure the commercial license and branding under **Admin → System Config**):
+
+```json
+{
+  "license": "",
+  "system": {
+    "title": ""
+  }
+}
+```
+
+### Using OneAPI
+
+For legacy OneAPI integration, see [current model configuration and migration](/en/self-host/config/model/intro)

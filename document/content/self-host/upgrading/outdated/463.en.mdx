@@ -1,0 +1,34 @@
+---
+title: V4.6.3
+description: 'FastGPT V4.6.3 release notes covering container image updates, upgrade steps, and feature changes.'
+releaseTime: '2023-12-05'
+upgradeTags:
+  - MIGRATION
+deprecated: true
+---
+
+## 1. Run the Initialization API
+
+Send 1 HTTP request (replace `{{rootkey}}` with the `rootkey` from your environment variables, and `{{host}}` with your domain).
+
+1. https://xxxxx/api/admin/initv463
+
+```bash
+curl --location --request POST 'https://{{host}}/api/admin/initv463' \
+--header 'rootkey: {{rootkey}}' \
+--header 'Content-Type: application/json'
+```
+
+What the initialization does:
+
+1. Initializes certain fields in the Mongo dataset, collection, and data documents.
+
+## V4.6.3 New Features
+
+1. New (Commercial edition) - Web site sync.
+2. New - Collection metadata tracking.
+3. Improved - URL content fetching.
+4. Improved - Streaming file reads to prevent memory overflow.
+5. Improved - GPT-4V now automatically converts image URLs to base64, enabling local debugging.
+6. Improved - Image compression quality levels.
+7. Fixed - Image compression failure errors that could cause file reading to hang.

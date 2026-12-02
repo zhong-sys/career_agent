@@ -1,0 +1,14 @@
+{
+  "root": true,
+  "title": "OpenAPI Documentation",
+  "pages": [
+    "api-reference",
+    "reference",
+    "intro",
+    "best-practices",
+    "interactive-and-variables",
+    "dataset",
+    "identity-proxy",
+    "legacy"
+  ]
+}

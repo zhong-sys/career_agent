@@ -1,0 +1,134 @@
+import z from 'zod';
+import { ObjectIdSchema } from '../../../../../common/type/mongo';
+import { SourceMemberSchema } from '../../../../../support/user/type';
+import { AuditEventEnum, TeamAuditEventList } from '../../../../../support/user/audit/constants';
+import { createPaginationSchema } from '../../../../api';
+import { LanguageSchema } from '../../../../../common/i18n/type';
+import { DateSchema } from '../../../../../common/zod';
+import { AuditListResourcesSchema } from '../../../../../support/user/audit/type';
+
+/* ============================================================================
+ * API: 获取团队操作日志
+ * Route: POST /api/proApi/support/user/team/audit/list
+ * Method: POST
+ * Description: 分页查询当前团队的成员和应用等操作日志。
+ * Tags: ['团队管理', 'Read']
+ * ============================================================================ */
+
+export const AuditFilterSchema = z
+  .object({
+    dateStart: DateSchema.meta({
+      example: '2026-01-01T00:00:00.000+08:00',
+      description: '操作时间起点（包含），客户端保留偏移和毫秒；未带偏移时按服务器时区解释'
+    }),
+    dateEnd: DateSchema.meta({
+      example: '2026-01-07T23:59:59.999+08:00',
+      description: '操作时间终点（包含），客户端保留偏移和毫秒；未带偏移时按服务器时区解释'
+    }),
+    tmbIds: z
+      .array(ObjectIdSchema)
+      .optional()
+      .meta({
+        example: ['68ad85a7463006c963799a05'],
+        description: '按团队成员 ID 筛选'
+      }),
+    events: z
+      .array(z.enum(TeamAuditEventList))
+      .optional()
+      .meta({
+        example: [AuditEventEnum.UPDATE_APP_INFO],
+        description: '按操作事件类型筛选'
+      })
+  })
+  .meta({
+    description: '列表与导出共用的团队审计筛选条件；省略成员或事件表示全部，空数组表示未选择'
+  });
+export type AuditFilterType = z.infer<typeof AuditFilterSchema>;
+
+/**
+ * 仅按绝对时间校验先后顺序，不推断客户端的「今天」。
+ * 两端 offset 不能表示当前的日历时区，跨 DST 时重新计算日终点会误拒合法范围；未来日期由页面禁用。
+ */
+const validateAuditRange = (data: AuditFilterType, ctx: z.RefinementCtx) => {
+  const start = new Date(data.dateStart);
+  const end = new Date(data.dateEnd);
+  if (start > end) {
+    ctx.addIssue({ code: 'custom', path: ['dateEnd'], message: 'Start must not be after end' });
+  }
+};
+
+export const AuditListBodySchema = createPaginationSchema(AuditFilterSchema.shape)
+  .superRefine(validateAuditRange)
+  .meta({ description: '团队操作日志筛选和分页参数' });
+export type AuditListBodyType = z.infer<typeof AuditListBodySchema>;
+
+export const AuditListItemSchema = z
+  .object({
+    _id: ObjectIdSchema.meta({
+      example: '68ad85a7463006c963799a10',
+      description: '操作日志 ID'
+    }),
+    sourceMember: SourceMemberSchema.meta({
+      description: '发起操作的团队成员'
+    }),
+    event: z
+      .enum([...TeamAuditEventList, 'unknown'] as const)
+      .catch('unknown')
+      .meta({
+        example: AuditEventEnum.UPDATE_APP_INFO,
+        description: '操作事件类型；未识别的历史事件回退为 unknown'
+      }),
+    timestamp: z.coerce.date().meta({
+      example: '2026-01-02T00:00:00.000Z',
+      description: '操作发生时间'
+    }),
+    resources: AuditListResourcesSchema.optional().meta({ description: '关联的操作资源列表' }),
+    metadata: z
+      .record(
+        z.string(),
+        z.preprocess(
+          (value) => (value instanceof Date ? value.toISOString() : value),
+          z.union([z.string(), z.array(z.string())]).meta({
+            description: '操作附加信息值，支持字符串或字符串数组'
+          })
+        )
+      )
+      .meta({
+        example: {
+          name: '张三'
+        },
+        description: '操作附加信息'
+      })
+  })
+  .meta({
+    description: '团队操作日志'
+  });
+export type AuditListItemType = z.infer<typeof AuditListItemSchema>;
+
+export const AuditListResponseSchema = z.object({
+  list: z.array(AuditListItemSchema).meta({
+    description: '操作日志列表'
+  }),
+  total: z.number().meta({
+    example: 100,
+    description: '操作日志总数'
+  })
+});
+export type AuditListResponseType = z.infer<typeof AuditListResponseSchema>;
+
+/* ============================================================================
+ * API: 导出团队审计日志
+ * Route: POST /api/proApi/support/user/team/audit/export
+ * Method: POST
+ * Description: 按当前筛选导出最多 50,000 条日志，超量拒绝，分页不影响导出。
+ * Tags: ['团队管理']
+ * ============================================================================ */
+export const AuditExportBodySchema = AuditFilterSchema.extend({
+  locale: LanguageSchema.meta({ example: 'zh-CN', description: 'CSV 表头、事件和详情的语言' })
+}).superRefine(validateAuditRange);
+export type AuditExportBodyType = z.infer<typeof AuditExportBodySchema>;
+export const AuditExportResponseSchema = z.string().meta({
+  description: '带 UTF-8 BOM 的 CSV 文件流',
+  example: '\uFEFF操作时间,操作人员,操作类型,资源,详情'
+});
+export type AuditExportResponseType = z.infer<typeof AuditExportResponseSchema>;

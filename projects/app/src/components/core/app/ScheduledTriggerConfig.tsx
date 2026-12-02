@@ -1,0 +1,127 @@
+import { Box, Flex, ModalBody, useDisclosure, Switch, Textarea } from '@chakra-ui/react';
+import React, { useCallback } from 'react';
+import { useTranslation } from 'next-i18next';
+import QuestionTip from '@fastgpt/web/components/common/MyTooltip/QuestionTip';
+import { type AppScheduledTriggerConfigType } from '@fastgpt/global/core/app/type';
+import MyModal from '@fastgpt/web/components/common/MyModal';
+import TimezoneSelect from '@fastgpt/web/components/common/MySelect/TimezoneSelect';
+import ScheduleTimeSelect, {
+  cronString2Label,
+  defaultCronString
+} from '@fastgpt/web/components/common/MySelect/CronSelector';
+import FormLabel from '@fastgpt/web/components/common/MyBox/FormLabel';
+import AppConfigItem, { AppConfigItemAction } from './AppConfigItem';
+
+const ScheduledTriggerConfig = ({
+  value,
+  onChange
+}: {
+  value?: AppScheduledTriggerConfigType;
+  onChange: (e?: AppScheduledTriggerConfigType) => void;
+}) => {
+  const { t } = useTranslation();
+  const { isOpen, onOpen, onClose } = useDisclosure();
+
+  const isOpenSchedule = Boolean(value?.cronString);
+  // 延迟挂载配置面板时只读取默认时区，直到用户编辑才写入运行时。
+  const timezone = value?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const defaultPrompt = value?.defaultPrompt;
+
+  const onUpdate = useCallback(
+    ({
+      cronString,
+      timezone: nextTimezone,
+      defaultPrompt
+    }: {
+      cronString?: string;
+      timezone?: string;
+      defaultPrompt?: string;
+    }) => {
+      onChange({
+        cronString: cronString ?? value?.cronString ?? '',
+        timezone: nextTimezone ?? timezone,
+        defaultPrompt: defaultPrompt ?? value?.defaultPrompt ?? ''
+      });
+    },
+    [onChange, timezone, value]
+  );
+
+  return (
+    <>
+      <AppConfigItem
+        icon={'core/app/schedulePlan'}
+        label={t('common:core.app.Interval timer run')}
+        tip={<QuestionTip ml={1} label={t('common:core.app.Interval timer tip')} />}
+        action={
+          <AppConfigItemAction tooltip={t('common:core.app.Config schedule plan')} onClick={onOpen}>
+            {cronString2Label(value?.cronString ?? '', t)}
+          </AppConfigItemAction>
+        }
+      />
+
+      <MyModal
+        isOpen={isOpen}
+        onClose={onClose}
+        iconSrc={'core/app/schedulePlan'}
+        title={t('common:core.app.Interval timer config')}
+        overflow={'unset'}
+      >
+        <ModalBody>
+          <Flex justifyContent={'space-between'} alignItems={'center'}>
+            <FormLabel flex={'0 0 80px'}>{t('common:core.app.schedule.Open schedule')}</FormLabel>
+            <Switch
+              isChecked={isOpenSchedule}
+              onChange={(e) => {
+                if (e.target.checked) {
+                  onUpdate({ cronString: defaultCronString });
+                } else {
+                  onUpdate({ cronString: '' });
+                }
+              }}
+            />
+          </Flex>
+          {isOpenSchedule && (
+            <>
+              <Flex alignItems={'center'} mt={5}>
+                <FormLabel flex={'0 0 80px'}>{t('app:execute_time')}</FormLabel>
+                <Box flex={'1 0 0'}>
+                  <ScheduleTimeSelect
+                    cronString={value?.cronString}
+                    onChange={(e) => {
+                      onUpdate({ cronString: e });
+                    }}
+                  />
+                </Box>
+              </Flex>
+              <Flex alignItems={'center'} mt={5}>
+                <FormLabel flex={'0 0 80px'}>{t('app:time_zone')}</FormLabel>
+                <Box flex={'1 0 0'}>
+                  <TimezoneSelect
+                    value={timezone}
+                    onChange={(e) => {
+                      onUpdate({ timezone: e });
+                    }}
+                  />
+                </Box>
+              </Flex>
+              <Box mt={5}>
+                <FormLabel mb={1}>{t('common:core.app.schedule.Default prompt')}</FormLabel>
+                <Textarea
+                  value={defaultPrompt}
+                  rows={8}
+                  bg={'myGray.50'}
+                  placeholder={t('common:core.app.schedule.Default prompt placeholder')}
+                  onChange={(e) => {
+                    onUpdate({ defaultPrompt: e.target.value });
+                  }}
+                />
+              </Box>
+            </>
+          )}
+        </ModalBody>
+      </MyModal>
+    </>
+  );
+};
+
+export default React.memo(ScheduledTriggerConfig);

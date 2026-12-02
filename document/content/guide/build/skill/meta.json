@@ -1,0 +1,12 @@
+{
+  "title": "技能",
+  "root": false,
+  "pages": [
+    "!intro",
+    "initialization",
+    "development",
+    "version",
+    "integration",
+    "package-reference"
+  ]
+}

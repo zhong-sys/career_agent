@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@fastgpt/*": ["../*"]
+    }
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules", "**/test/**", "**/*.test.ts", "vitest*.config.ts", "vitestBoundary.ts", "dist", "coverage", ".tsc-out"]
+}

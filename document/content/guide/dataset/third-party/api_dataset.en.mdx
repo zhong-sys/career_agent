@@ -1,0 +1,220 @@
+---
+title: API File Library
+description: Connect an external REST file service to FastGPT as an API Dataset for custom document retrieval.
+---
+
+import { Alert } from '@/components/docs/Alert';
+
+![API File Library — interface example](/imgs/optimized/current/api-dataset-create.png.webp)
+
+## Background
+
+FastGPT supports local file imports, but in many cases users already have an existing document library. Re-importing files would create duplicate storage and complicate management. To address this, FastGPT offers an API File Library that connects to your existing document library through simple API endpoints, with flexible import options.
+
+The API File Library lets you integrate your existing document library seamlessly. Implement a few endpoints that conform to FastGPT's API File Library specification, provide the service's baseURL and token when creating a Dataset, and you can browse and selectively import files directly from the UI.
+
+## How to Use the API File Library
+
+Go to **Knowledge Bases → New → Third-Party Dataset → API File Library** and configure the service connection parameters. Once your endpoints implement the specification below, FastGPT fetches and displays the file tree for selective import.
+
+The creation modal fields map to the configuration parameters as follows:
+
+| UI Field | Config Parameter | Description |
+| --- | --- | --- |
+| **API URL** | `baseURL` | Root URL of your external file service (e.g., `https://files.example.com/api`) |
+| **Authorization** | `authorization` | Authentication token; FastGPT automatically prepends `Bearer ` (`Authorization: Bearer <token>`) |
+| **Base URL** | `basePath` | Optional root directory (`parentId`) for the file tree; click **Select** after filling in the URL and token |
+
+## API Specification
+
+Response format:
+
+```ts
+type ResponseType = {
+  success: boolean;
+  message: string;
+  data: any;
+};
+```
+
+Data types:
+
+```ts
+// Single file item in the file list
+type FileListItem = {
+  id: string;
+  parentId: string | null;
+  name: string;
+  type: 'file' | 'folder';
+  updateTime: Date;
+  createTime: Date;
+  hasChild?: boolean; // Optional, whether it has child nodes, defaults to true for folder type
+};
+```
+
+### 1. Get File Tree
+
+<Tabs items={['Request Example','Response Example']}>
+  <Tab value="Request Example" >
+
+<Alert icon=" " context="success">
+
+- `parentId`: Optional parent ID. When omitted or `null`, the configured `basePath` is used as the root directory.
+- `searchKey`: Optional search keyword.
+
+</Alert>
+
+```bash
+curl --location --request POST '{{baseURL}}/v1/file/list' \
+--header 'Authorization: Bearer {{authorization}}' \
+--header 'Content-Type: application/json' \
+--data-raw '{
+    "parentId": null,
+    "searchKey": ""
+}'
+```
+
+  </Tab>
+
+  <Tab value="Response Example" >
+
+```json
+{
+  "success": true,
+  "message": "",
+  "data": [
+    {
+      "id": "xxxx",
+      "parentId": "xxxx",
+      "type": "file",
+      "name": "test.json",
+      "updateTime": "2024-11-26T03:05:24.759Z",
+      "createTime": "2024-11-26T03:05:24.759Z",
+      "hasChild": false
+    }
+  ]
+}
+```
+
+  </Tab>
+</Tabs>
+
+### 2. Get Single File Content (Text Content or Access Link)
+
+<Tabs items={['Request Example','Response Example']}>
+  <Tab value="Request Example" >
+
+```bash
+curl --location --request GET '{{baseURL}}/v1/file/content?id=xx' \
+--header 'Authorization: Bearer {{authorization}}'
+```
+
+  </Tab>
+
+  <Tab value="Response Example" >
+
+```json
+{
+  "success": true,
+  "message": "",
+  "data": {
+    "title": "Document Title",
+    "content": "FastGPT is an LLM-based Dataset Q&A system with out-of-the-box data processing and model calling capabilities. It also supports visual Workflow orchestration for complex Q&A scenarios!\n"
+  }
+}
+```
+
+<Alert icon=" " context="success">
+
+- **title** - File title, optional. Used to display the file name. If not provided, the system falls back in order: downloaded response filename → `name` returned by `/v1/file/detail` → filename parsed from the `previewUrl` path → random ID.
+- **content** - The text content of the file, optional. Returns the complete text content of the file directly, which the system will use for indexing and retrieval.
+- **previewUrl** - The access link to the file, optional. Provides an accessible file URL, and the system will automatically request this address to download the file and extract its content. Supports various file formats (such as PDF, Word, Markdown, etc.).
+
+**Important Notes:**
+
+- Either `content` or `previewUrl` must be returned, **at least one is required**, otherwise an error will occur.
+- If both `content` and `previewUrl` are returned, `content` takes priority and the system will use the `content` directly.
+- When `previewUrl` is returned, the system will access the link to read and parse the document content, and will cache the parsing results to improve performance.
+
+</Alert>
+
+  </Tab>
+</Tabs>
+
+### 3. Get File Read Link (for Viewing the Original)
+
+<Tabs items={['Request Example','Response Example']}>
+  <Tab value="Request Example" >
+
+id is the file's ID.
+
+```bash
+curl --location --request GET '{{baseURL}}/v1/file/read?id=xx' \
+--header 'Authorization: Bearer {{authorization}}'
+```
+
+  </Tab>
+
+  <Tab value="Response Example" >
+
+```json
+{
+  "success": true,
+  "message": "",
+  "data": {
+    "url": "xxxx"
+  }
+}
+```
+
+<Alert icon=" " context="success">
+  - url - File access link; opens automatically once retrieved.
+</Alert>
+
+  </Tab>
+</Tabs>
+
+### 4. Get File Details
+
+<Tabs items={['Request Example','Response Example']}>
+  <Tab value="Request Example" >
+
+id is the file's ID.
+
+```bash
+curl --location --request GET '{{baseURL}}/v1/file/detail?id=xx' \
+--header 'Authorization: Bearer {{authorization}}'
+```
+
+  </Tab>
+
+  <Tab value="Response Example" >
+
+```json
+{
+  "success": true,
+  "message": "",
+  "data": {
+    "id": "xxxx",
+    "name": "test.json",
+    "parentId": "xxxx",
+    "type": "file",
+    "updateTime": "2024-11-26T03:05:24.759Z",
+    "createTime": "2024-11-26T03:05:24.759Z"
+  }
+}
+```
+
+<Alert icon=" " context="success">
+
+- `id`: File ID.
+- `name`: File name.
+- `parentId`: Parent ID; `null` indicates the root directory.
+- `type`: `file` or `folder`.
+- `updateTime`: Last update time.
+- `createTime`: Creation time.
+
+</Alert>
+
+  </Tab>
+</Tabs>

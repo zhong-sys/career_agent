@@ -1,0 +1,67 @@
+# dependencies
+node_modules/
+# next.js
+.next/
+.turbo/
+out/
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# local env files
+.env
+.env*.local
+.env.*
+!.env.example
+!.env.template
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+**/.tsc-out
+next-env.d.ts
+platform.json
+testApi/
+local/
+dist/
+
+.idea/
+files/helm/fastgpt/fastgpt-0.1.0.tgz
+files/helm/fastgpt/charts/*.tgz
+
+tmp/
+coverage
+document/.source
+
+projects/app/worker/
+pro/admin/worker/
+
+.turbo
+.antigravitycli
+.chrome-user-data
+
+.gstack/
+.worktrees/
+
+.pi
+.claude/
+.zcodeignore
+projects/code-sandbox/src/isolated/fastgpt_js_launcher
+/tasks/
+AGENTS.override.md
+
+# Career Agent local runtime and personal preparation notes
+*.compose.local.yml
+*.compose.local.yaml
+docker-compose.*.local.yml
+docker-compose.*.local.yaml
+.agents/design/job-search-interview-notes.md

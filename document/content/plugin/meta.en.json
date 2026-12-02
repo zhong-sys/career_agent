@@ -1,0 +1,16 @@
+{
+  "title": "Plugin development",
+  "description": "Develop, debug, and publish FastGPT plugins",
+  "pages": [
+    "intro",
+    "quick-start",
+    "system-tool-development",
+    "moderation",
+    "model-presets",
+    "debugging-and-publishing",
+    "package-reference",
+    "!team-installation",
+    "!runtime"
+  ],
+  "order": 2
+}

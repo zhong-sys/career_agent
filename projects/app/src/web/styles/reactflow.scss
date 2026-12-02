@@ -1,0 +1,21 @@
+.react-flow {
+  // 画布通过 transform 平移，避免菜单聚焦触发外层原生滚动。
+  overflow: clip !important;
+
+  & .nodrag {
+    cursor: default;
+  }
+}
+.react-flow__panel.react-flow__attribution {
+  z-index: 0;
+  left: 0;
+  background: transparent;
+}
+.react-flow__handle {
+  &.connecting {
+    border-color: #039855 !important;
+    & .flow-handle {
+      border-color: #039855 !important;
+    }
+  }
+}
